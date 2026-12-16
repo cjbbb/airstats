@@ -83,7 +83,7 @@ public final class GPUCollector: MetricSource {
         // The expensive half — resolving each device to its IORegistry node — is
         // still done only when the set of devices actually changed.
         let metalDevices = MTLCopyAllDevices()
-        if needsRescan || metalDevices.map(\.registryID) != cachedRegistryIDs {
+        if needsRescan || !metalDevices.lazy.map(\.registryID).elementsEqual(cachedRegistryIDs) {
             rescan(metalDevices)
             needsRescan = false
         }
@@ -230,14 +230,15 @@ public final class GPUCollector: MetricSource {
     /// polling the same node (Activity Monitor, another stats app) can occasionally
     /// steal an interval and make one sample read low. Collisions can only ever
     /// understate, never inflate, so the number is not silently corrected.
-    private static func performanceStatistics(_ service: io_service_t) -> [String: Any]? {
+    // Keep the native dictionary so the bridge only converts counters we read.
+    private static func performanceStatistics(_ service: io_service_t) -> NSDictionary? {
         guard let property = IORegistryEntryCreateCFProperty(
             service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0
         ) else { return nil }
-        return property.takeRetainedValue() as? [String: Any]
+        return property.takeRetainedValue() as? NSDictionary
     }
 
-    private static func number(_ stats: [String: Any], _ candidates: [String]) -> Double? {
+    private static func number(_ stats: NSDictionary, _ candidates: [String]) -> Double? {
         for key in candidates {
             if let value = stats[key] as? NSNumber { return value.doubleValue }
         }
@@ -247,12 +248,12 @@ public final class GPUCollector: MetricSource {
     /// Every candidate key is expressed as a percentage by its driver, so the only
     /// conversion needed is the divide; the clamp guards against a driver briefly
     /// reporting over 100 during a mode switch.
-    private static func fraction(_ stats: [String: Any], _ candidates: [String]) -> Double? {
+    private static func fraction(_ stats: NSDictionary, _ candidates: [String]) -> Double? {
         guard let percent = number(stats, candidates) else { return nil }
         return max(0, min(1, percent / 100))
     }
 
-    private static func bytes(_ stats: [String: Any], _ candidates: [String]) -> UInt64? {
+    private static func bytes(_ stats: NSDictionary, _ candidates: [String]) -> UInt64? {
         guard let value = number(stats, candidates), value >= 0 else { return nil }
         return UInt64(value)
     }

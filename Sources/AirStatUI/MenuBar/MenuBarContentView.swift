@@ -173,6 +173,7 @@ public final class MenuBarContentView: NSView {
     @discardableResult
     public func update(with model: MenuBarRenderModel) -> Bool {
         guard model != self.model else { return false }
+        if refreshFixedColumns(model) { return true }
         if self.model?.usesMonospacedDigits != model.usesMonospacedDigits {
             fonts = FontSet(monospacedDigits: model.usesMonospacedDigits)
             textCache.removeAll(keepingCapacity: true)
@@ -182,6 +183,34 @@ public final class MenuBarContentView: NSView {
         layOut(model)
         if cachedWidth != previousWidth { invalidateIntrinsicContentSize() }
         needsDisplay = true
+        return true
+    }
+
+    /// The default three captioned percentages keep their slots between ticks.
+    /// Reuse those slots and invalidate just the changed columns. A style, font,
+    /// language or availability change still goes through the normal layout path.
+    private func refreshFixedColumns(_ next: MenuBarRenderModel) -> Bool {
+        guard let previous = model, !bounds.isEmpty, next.usesFixedWidth, previous.usesFixedWidth,
+              next.spacing == previous.spacing, next.isStale == previous.isStale,
+              next.usesMonospacedDigits == previous.usesMonospacedDigits,
+              next.items.count == placements.count else { return false }
+        for (index, item) in next.items.enumerated() {
+            let placement = placements[index]
+            let old = placement.item
+            guard item.id == old.id, item.style == .text, old.style == .text,
+                  item.caption == old.caption, item.caption != nil,
+                  !item.isUnavailable, !old.isUnavailable,
+                  item.primary.glyph == nil, old.primary.glyph == nil,
+                  item.secondary == nil, old.secondary == nil,
+                  item.primary.widestText == old.primary.widestText,
+                  item.primary.widestText == "100%" || item.primary.widestText == "100",
+                  placement.geometry.stack > 0 else { return false }
+        }
+        model = next
+        for index in placements.indices where placements[index].item != next.items[index] {
+            placements[index].item = next.items[index]
+            setNeedsDisplay(placements[index].drawBounds(height: bounds.height))
+        }
         return true
     }
 
@@ -224,10 +253,14 @@ public final class MenuBarContentView: NSView {
     }
 
     private struct Placement {
-        let item: MenuBarItemRender
+        var item: MenuBarItemRender
         var x: CGFloat
         let geometry: Geometry
         let symbol: SymbolAsset?
+
+        func drawBounds(height: CGFloat) -> NSRect {
+            NSRect(x: x - 1, y: 0, width: geometry.width + 2, height: height).integral
+        }
     }
 
     /// Widths of an item's parts, left to right. Every one of them is derived from the
@@ -424,7 +457,7 @@ public final class MenuBarContentView: NSView {
 
         context.saveGState()
         context.textMatrix = .identity
-        for placement in placements {
+        for placement in placements where dirtyRect.intersects(placement.drawBounds(height: bounds.height)) {
             draw(placement, palette: palette, scale: scale, context: context)
         }
         context.restoreGState()
@@ -571,7 +604,9 @@ public final class MenuBarContentView: NSView {
         let captionCap = fonts[.stackedCaption].capHeight
         let valueCap = fonts[.stackedValue].capHeight
         let total = captionCap + Design.MenuBar.stackedRowGap + valueCap
-        let captionBaseline = bounds.midY + total / 2 - captionCap
+        // CJK glyphs extend below the Latin cap-height baseline.
+        let lift: CGFloat = caption.utf8.count == caption.count ? 0 : 1
+        let captionBaseline = bounds.midY + total / 2 - captionCap + lift
         let valueBaseline = bounds.midY - total / 2
 
         let captionWidth = width(caption, role: .stackedCaption)
@@ -678,7 +713,7 @@ public final class MenuBarContentView: NSView {
                 override = override.withAlphaComponent(override.alphaComponent * base.alphaComponent)
             }
             let dimmed = override.withAlphaComponent(
-                override.alphaComponent * Layout.captionAlpha).cgColor
+                override.alphaComponent * (item.loadColor == nil ? Layout.captionAlpha : 0.9)).cgColor
             return ItemColors(mark: override, value: override.cgColor,
                               glyph: dimmed, caption: dimmed,
                               batteryInk: batteryInk(for: item, mark: override))
@@ -703,12 +738,18 @@ public final class MenuBarContentView: NSView {
             if item.isUnavailable {
                 return base.withAlphaComponent(base.alphaComponent * Layout.unavailableAlpha)
             }
-            // The menu bar is a monochrome surface and stays one by default. A colour
-            // appears here only because the user went and chose one for this metric,
-            // and it does not change afterwards: a readout that turned yellow, then
-            // orange, then red as the number climbed was saying what the number
-            // already said, in the one place on screen with no room to say anything.
-            return item.tint.map(NSColor.init(themeColor:))
+            let color: NSColor
+            switch item.loadColor {
+            case .green: color = .systemGreen
+            case .yellow: color = .systemYellow
+            case .red: color = .systemRed
+            case nil: return item.tint.map(NSColor.init(themeColor:))
+            }
+            // Small digits need stronger contrast than a filled system status light.
+            let lightInk = (base.usingColorSpace(.deviceGray)?.whiteComponent ?? 0) > 0.5
+            let shade: CGFloat = item.loadColor == .green ? 0.74 : 0.56
+            return color.blended(withFraction: lightInk ? 0.26 : shade,
+                                 of: lightInk ? .white : .black) ?? color
         }
     }
 

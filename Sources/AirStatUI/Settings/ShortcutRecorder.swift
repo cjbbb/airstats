@@ -39,16 +39,17 @@ enum ShortcutDisplay {
     /// Named keys come from the key code, which is layout-independent. Everything
     /// else falls back to the characters recorded at capture time.
     static func keyName(for shortcut: AirStatKit.KeyboardShortcut) -> String {
+        if shortcut.keyCode == 49 { return tr("空格", "Space") }
         if let named = namedKeys[shortcut.keyCode] { return named }
         let characters = shortcut.characters.trimmingCharacters(in: .whitespacesAndNewlines)
-        if characters.isEmpty { return "Key \(shortcut.keyCode)" }
+        if characters.isEmpty { return tr("按键 \(shortcut.keyCode)", "Key \(shortcut.keyCode)") }
         return characters.uppercased()
     }
 
     /// Virtual key codes for keys with no printable character. Values are the
     /// stable `kVK_` constants from Carbon's Events.h.
     private static let namedKeys: [UInt16: String] = [
-        36: "↩", 48: "⇥", 49: "Space", 51: "⌫", 53: "⎋", 76: "⌤", 117: "⌦",
+        36: "↩", 48: "⇥", 51: "⌫", 53: "⎋", 76: "⌤", 117: "⌦",
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6",
         98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
         115: "↖", 116: "⇞", 119: "↘", 121: "⇟",
@@ -83,12 +84,12 @@ struct ShortcutRecorderField: View {
                         .font(.body.monospacedDigit())
                         .frame(minWidth: 96)
                 }
-                .accessibilityLabel("\(action.label) shortcut")
+                .accessibilityLabel(tr("\(action.label)快捷键", "\(action.label) shortcut"))
                 .accessibilityValue(accessibleValue)
                 .accessibilityHint(isRecording
-                    ? "Press the key combination to assign, or press Escape to cancel"
-                    : "Activate, then press a key combination")
-                .help(isRecording ? "Press a key combination. Escape cancels." : "Click to record a shortcut")
+                    ? tr("按下组合键进行设置，按 Esc 取消", "Press the key combination to assign, or press Escape to cancel")
+                    : tr("激活后按下组合键", "Activate, then press a key combination"))
+                .help(isRecording ? tr("请按下组合键，按 Esc 取消。", "Press a key combination. Escape cancels.") : tr("点击录制快捷键", "Click to record a shortcut"))
 
                 Button {
                     clear()
@@ -98,8 +99,8 @@ struct ShortcutRecorderField: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(Design.Palette.tertiaryText)
                 .disabled(shortcut == nil)
-                .help("Remove this shortcut")
-                .accessibilityLabel("Remove the \(action.label) shortcut")
+                .help(tr("移除此快捷键", "Remove this shortcut"))
+                .accessibilityLabel(tr("移除\(action.label)快捷键", "Remove the \(action.label) shortcut"))
             }
             if let rejection {
                 Text(rejection)
@@ -111,14 +112,14 @@ struct ShortcutRecorderField: View {
     }
 
     private var fieldTitle: String {
-        if isRecording { return "Recording…" }
-        guard let shortcut else { return "Record Shortcut" }
+        if isRecording { return tr("正在录制…", "Recording…") }
+        guard let shortcut else { return tr("录制快捷键", "Record Shortcut") }
         return ShortcutDisplay.string(for: shortcut)
     }
 
     private var accessibleValue: String {
-        if isRecording { return "Recording" }
-        guard let shortcut else { return "None" }
+        if isRecording { return tr("录制中", "Recording") }
+        guard let shortcut else { return tr("无", "None") }
         return ShortcutDisplay.accessibleString(for: shortcut)
     }
 
@@ -167,7 +168,7 @@ struct ShortcutRecorderField: View {
         guard !flags.intersection(significant).isEmpty else {
             // A bare key, or Shift plus a key, would fire while the user is typing
             // anywhere on the system.
-            rejection = "Include ⌘, ⌃ or ⌥."
+            rejection = tr("请使用 ⌘、⌃ 或 ⌥。", "Include ⌘, ⌃ or ⌥.")
             return
         }
 

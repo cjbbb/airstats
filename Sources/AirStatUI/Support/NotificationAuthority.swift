@@ -4,13 +4,6 @@ import UserNotifications
 
 /// The app's one relationship with `UNUserNotificationCenter`.
 ///
-/// Two features post notifications now — threshold alerts and the update notice — and
-/// both of them need the same grant and the same foreground-presentation delegate.
-/// Neither is a thing there can be two of: `requestAuthorization` shows the user one
-/// prompt whoever asks, and `center.delegate` is a single process-wide slot, so a
-/// second owner silently unhooks the first. Sharing one object is what keeps the
-/// prompt to one and the delegate honest.
-///
 /// Nothing here asks at launch. `request(_:)` is called at the moment a feature has
 /// something to say, which is the only moment the user can judge the request.
 /// `@Observable` so a caller that only had something to say once can be woken when the

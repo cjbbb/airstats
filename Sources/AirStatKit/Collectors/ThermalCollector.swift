@@ -186,9 +186,9 @@ public final class ThermalCollector: MetricSource {
 
         // With only the menu bar showing, the CPU average is the one temperature
         // anything reads: the readout, the CPU temperature alert and its history.
-        // The other sensors are for the panel and widget, and each costs an SMC round
+        // The other sensors are for the panel, and each costs an SMC round
         // trip, so skipping them takes this collector from about 4.4 ms to under half.
-        let cpuOnly = context.activity < .desktopWidget
+        let cpuOnly = context.activity < .panel
         for sensor in sensors where !cpuOnly || sensor.category == .cpu {
             guard let raw = read(key: sensor.key, dataSize: sensor.dataSize, dataType: sensor.dataType) else {
                 readFailures += 1

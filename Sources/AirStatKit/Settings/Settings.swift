@@ -23,8 +23,8 @@ public enum TemperatureUnit: String, Sendable, Codable, CaseIterable, Equatable,
 
     public var label: String {
         switch self {
-        case .celsius: return "Celsius (°C)"
-        case .fahrenheit: return "Fahrenheit (°F)"
+        case .celsius: return tr("摄氏度 (°C)", "Celsius (°C)")
+        case .fahrenheit: return tr("华氏度 (°F)", "Fahrenheit (°F)")
         }
     }
     public var suffix: String {
@@ -42,8 +42,8 @@ public enum NetworkRateUnit: String, Sendable, Codable, CaseIterable, Equatable,
 
     public var label: String {
         switch self {
-        case .bytes: return "Bytes per second (MB/s)"
-        case .bits: return "Bits per second (Mbps)"
+        case .bytes: return tr("字节每秒 (MB/s)", "Bytes per second (MB/s)")
+        case .bits: return tr("比特每秒 (Mbps)", "Bits per second (Mbps)")
         }
     }
 }
@@ -57,8 +57,8 @@ public enum ByteUnitStyle: String, Sendable, Codable, CaseIterable, Equatable, H
 
     public var label: String {
         switch self {
-        case .binary: return "Binary (1 GB = 1024 MB)"
-        case .decimal: return "Decimal (1 GB = 1000 MB)"
+        case .binary: return tr("二进制 (1 GB = 1024 MB)", "Binary (1 GB = 1024 MB)")
+        case .decimal: return tr("十进制 (1 GB = 1000 MB)", "Decimal (1 GB = 1000 MB)")
         }
     }
     public var base: Double { self == .binary ? 1024 : 1000 }
@@ -69,9 +69,9 @@ public enum AppearanceMode: String, Sendable, Codable, CaseIterable, Equatable, 
 
     public var label: String {
         switch self {
-        case .system: return "Match System"
-        case .light: return "Light"
-        case .dark: return "Dark"
+        case .system: return tr("跟随系统", "Match System")
+        case .light: return tr("浅色", "Light")
+        case .dark: return tr("深色", "Dark")
         }
     }
 }
@@ -91,23 +91,23 @@ public enum MenuBarMetric: String, Sendable, Codable, CaseIterable, Equatable, H
 
     public var label: String {
         switch self {
-        case .cpuUsage: return "CPU Usage"
-        case .cpuTemperature: return "CPU Temperature"
-        case .cpuFrequency: return "CPU Frequency"
-        case .memoryUsage: return "Memory Usage"
-        case .memoryPressure: return "Memory Pressure"
-        case .gpuUsage: return "GPU Usage"
-        case .networkThroughput: return "Network (Up & Down)"
-        case .networkUpload: return "Network Upload"
-        case .networkDownload: return "Network Download"
-        case .diskActivity: return "Disk Activity"
-        case .diskFree: return "Disk Free"
-        case .diskUsage: return "Disk Usage"
-        case .battery: return "Battery"
-        case .batteryTime: return "Battery Time Remaining"
-        case .systemPower: return "System Power"
-        case .fanSpeed: return "Fan Speed"
-        case .uptime: return "Uptime"
+        case .cpuUsage: return tr("CPU 使用率", "CPU Usage")
+        case .cpuTemperature: return tr("CPU 温度", "CPU Temperature")
+        case .cpuFrequency: return tr("CPU 频率", "CPU Frequency")
+        case .memoryUsage: return tr("内存使用率", "Memory Usage")
+        case .memoryPressure: return tr("内存压力", "Memory Pressure")
+        case .gpuUsage: return tr("GPU 使用率", "GPU Usage")
+        case .networkThroughput: return tr("网络上下行", "Network (Up & Down)")
+        case .networkUpload: return tr("网络上传", "Network Upload")
+        case .networkDownload: return tr("网络下载", "Network Download")
+        case .diskActivity: return tr("磁盘读写", "Disk Activity")
+        case .diskFree: return tr("磁盘可用空间", "Disk Free")
+        case .diskUsage: return tr("磁盘使用率", "Disk Usage")
+        case .battery: return tr("电池", "Battery")
+        case .batteryTime: return tr("电池剩余时间", "Battery Time Remaining")
+        case .systemPower: return tr("系统功率", "System Power")
+        case .fanSpeed: return tr("风扇转速", "Fan Speed")
+        case .uptime: return tr("运行时间", "Uptime")
         }
     }
 
@@ -183,14 +183,14 @@ public enum MenuBarDisplayStyle: String, Sendable, Codable, CaseIterable, Equata
 
     public var label: String {
         switch self {
-        case .text: return "Text"
-        case .graph: return "Graph"
-        case .textAndGraph: return "Text & Graph"
-        case .iconAndText: return "Icon & Text"
-        case .battery: return "Battery Indicator"
-        case .statusDot: return "Status Dot"
-        case .bar: return "Compact Bar"
-        case .stackedPair: return "Stacked Pair"
+        case .text: return tr("文本", "Text")
+        case .graph: return tr("图表", "Graph")
+        case .textAndGraph: return tr("文本和图表", "Text & Graph")
+        case .iconAndText: return tr("图标和文本", "Icon & Text")
+        case .battery: return tr("电池图标", "Battery Indicator")
+        case .statusDot: return tr("状态灯", "Status Dot")
+        case .bar: return tr("紧凑条形图", "Compact Bar")
+        case .stackedPair: return tr("双行显示", "Stacked Pair")
         }
     }
 
@@ -257,9 +257,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
     /// Use a single status item for everything (tidier, survives menu bar crowding)
     /// versus one status item per metric (individually re-orderable by the user).
     public var usesCombinedItem: Bool
-    /// Off, and the app puts nothing in the menu bar at all: the desktop widget is
-    /// the only surface left, and Settings is reached by launching the app again, by
-    /// its hot key, or from the widget's context menu.
+    public var usesLoadColors = true
     public var isVisible: Bool
 
     /// Numbers are always set in a fixed-width face. Previously a toggle; a column of
@@ -286,37 +284,17 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         self.isVisible = isVisible
     }
 
-    /// CPU, its temperature, GPU, and the battery.
-    ///
-    /// Network throughput stays out: it is by far the widest element — two values plus
-    /// units — and a menu bar item wider than everything Apple ships gets silently
-    /// dropped on a notched display when a few other extras are present. It is one
-    /// click away in Settings for those who want it.
-    ///
-    /// The three numbers carry their name above their number rather than an icon beside
-    /// it. An icon is a guess the reader has to make — a chip glyph is CPU to whoever
-    /// drew it and "some hardware" to everyone else — while "CPU" is four narrow
-    /// characters set at eight points, above the number, in a column the number was
-    /// already paying for. No sparkline: at 34pt wide it reads as a scribble, and it
-    /// was the single widest element left.
-    ///
-    /// The battery is the exception and takes no caption and no number. It draws as the
-    /// system's own indicator, which every user already reads without being told what
-    /// it is or what the fill means.
-    ///
-    /// Only a fresh install sees this. Anyone with a settings file already has their own
-    /// `menuBar.items` and keeps them.
+    /// Existing configurations retain their readouts.
     public static let defaultItems: [MenuBarItemConfig] = [
         MenuBarItemConfig(metric: .cpuUsage, style: .text, showsCaption: true),
-        MenuBarItemConfig(metric: .cpuTemperature, style: .text, showsCaption: true),
         MenuBarItemConfig(metric: .gpuUsage, style: .text, showsCaption: true),
-        MenuBarItemConfig(metric: .battery, style: .battery, showsCaption: false),
+        MenuBarItemConfig(metric: .memoryPressure, style: .text, showsCaption: true),
     ]
 
     public var enabledItems: [MenuBarItemConfig] { items.filter(\.isEnabled) }
 
     private enum CodingKeys: String, CodingKey {
-        case items, usesCombinedItem, isVisible
+        case items, usesCombinedItem, isVisible, usesLoadColors
     }
 
     /// Files written before the packing settings were removed still load: the keys
@@ -327,6 +305,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         let decodedItems = c.value(.items, or: MenuBarSettings.defaultItems)
         // An empty menu bar would leave the user with no way back into the app.
         items = decodedItems.isEmpty ? MenuBarSettings.defaultItems : decodedItems.map { $0.sanitized() }
+        usesLoadColors = c.value(.usesLoadColors, or: true)
         usesCombinedItem = c.value(.usesCombinedItem, or: true)
         isVisible = c.value(.isVisible, or: true)
     }
@@ -340,14 +319,14 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
     public var label: String {
         switch self {
         case .cpu: return "CPU"
-        case .memory: return "Memory"
+        case .memory: return tr("内存", "Memory")
         case .gpu: return "GPU"
-        case .network: return "Network"
-        case .disk: return "Disk"
-        case .battery: return "Battery"
-        case .thermal: return "Temperature"
-        case .processes: return "Top Processes"
-        case .system: return "System"
+        case .network: return tr("网络", "Network")
+        case .disk: return tr("磁盘", "Disk")
+        case .battery: return tr("电池", "Battery")
+        case .thermal: return tr("温度", "Temperature")
+        case .processes: return tr("进程排行", "Top Processes")
+        case .system: return tr("系统", "System")
         }
     }
 
@@ -470,9 +449,9 @@ public enum ChartStyle: String, Sendable, Codable, CaseIterable, Equatable, Hash
 
     public var label: String {
         switch self {
-        case .line: return "Line"
-        case .filledLine: return "Filled Line"
-        case .bars: return "Bars"
+        case .line: return tr("折线图", "Line")
+        case .filledLine: return tr("面积图", "Filled Line")
+        case .bars: return tr("柱状图", "Bars")
         }
     }
 }
@@ -522,153 +501,6 @@ public struct ChartSettings: Sendable, Codable, Equatable {
     }
 }
 
-// MARK: - Desktop widget
-
-public enum DesktopWidgetCorner: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
-    case topLeft, topRight, bottomLeft, bottomRight, free
-
-    public var label: String {
-        switch self {
-        case .topLeft: return "Top Left"
-        case .topRight: return "Top Right"
-        case .bottomLeft: return "Bottom Left"
-        case .bottomRight: return "Bottom Right"
-        case .free: return "Custom Position"
-        }
-    }
-}
-
-/// Which stack of windows the desktop widget belongs to.
-///
-/// This was a single "float above everything" switch, which could only ever say
-/// *how far up*. A readout pinned to the wallpaper is a different thing from a HUD:
-/// it is furniture the desktop happens to have, visible when nothing is covering it
-/// and never once in the way of anything.
-public enum DesktopWidgetDepth: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
-    /// Over every window, including a full-screen app.
-    case aboveEverything
-    /// A normal floating utility window: above the app you are using, under a
-    /// full-screen one.
-    case withWindows
-    /// Behind every window, sitting on the desktop picture.
-    case wallpaper
-
-    public var label: String {
-        switch self {
-        case .aboveEverything: return "Above Everything"
-        case .withWindows: return "With Other Windows"
-        case .wallpaper: return "On the Wallpaper"
-        }
-    }
-
-    public var detail: String {
-        switch self {
-        case .aboveEverything: return "Stays visible over full-screen apps."
-        case .withWindows: return "A normal floating window."
-        case .wallpaper: return "Behind every window, on the desktop picture."
-        }
-    }
-}
-
-public struct DesktopWidgetSettings: Sendable, Codable, Equatable {
-    public var isEnabled: Bool
-    public var modules: [PanelModule]
-    public var corner: DesktopWidgetCorner
-    /// Saved frame in screen coordinates, used when `corner == .free`.
-    public var originX: Double?
-    public var originY: Double?
-    public var width: Double
-    public var opacity: Double
-    /// Let clicks pass through to whatever is beneath the desktop widget.
-    public var isClickThrough: Bool
-    /// Which stack of windows the desktop widget belongs to.
-    public var depth: DesktopWidgetDepth
-    public var showsOnAllSpaces: Bool
-    /// Fade the desktop widget down until the pointer is near it.
-    public var dimsWhenInactive: Bool
-    public var inactiveOpacity: Double
-    public var isCompact: Bool
-    /// A 24 hour silhouette under each module that has a series to draw.
-    public var showsHistoryChart: Bool
-
-    public init(isEnabled: Bool = false,
-                modules: [PanelModule] = [.cpu, .memory, .network],
-                corner: DesktopWidgetCorner = .topRight,
-                originX: Double? = nil,
-                originY: Double? = nil,
-                width: Double = 220,
-                opacity: Double = 0.9,
-                isClickThrough: Bool = false,
-                depth: DesktopWidgetDepth = .aboveEverything,
-                showsOnAllSpaces: Bool = true,
-                dimsWhenInactive: Bool = true,
-                inactiveOpacity: Double = 0.55,
-                isCompact: Bool = true,
-                showsHistoryChart: Bool = false) {
-        self.isEnabled = isEnabled
-        self.modules = modules
-        self.corner = corner
-        self.originX = originX
-        self.originY = originY
-        self.width = width
-        self.opacity = opacity
-        self.isClickThrough = isClickThrough
-        self.depth = depth
-        self.showsOnAllSpaces = showsOnAllSpaces
-        self.dimsWhenInactive = dimsWhenInactive
-        self.inactiveOpacity = inactiveOpacity
-        self.isCompact = isCompact
-        self.showsHistoryChart = showsHistoryChart
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case isEnabled, modules, corner, originX, originY, width, opacity
-        case isClickThrough, depth, showsOnAllSpaces
-        case dimsWhenInactive, inactiveOpacity, isCompact, showsHistoryChart
-    }
-
-    /// Keys this type still reads but no longer writes. Kept out of `CodingKeys` so
-    /// the synthesized encoder cannot resurrect one.
-    private enum LegacyKeys: String, CodingKey {
-        case floatsAboveEverything
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        isEnabled = c.value(.isEnabled, or: false)
-        // Deduplicated, because the desktop widget identifies its rows by the module itself.
-        // A hand-edited file listing "cpu" twice gives SwiftUI two views with the same
-        // identity in one `ForEach`, which it resolves by animating them into each
-        // other and dropping one at random.
-        var seen: Set<PanelModule> = []
-        let decodedModules = c.value(.modules, or: [PanelModule.cpu, .memory, .network])
-            .filter { seen.insert($0).inserted }
-        modules = decodedModules.isEmpty ? [.cpu, .memory, .network] : decodedModules
-        corner = c.value(.corner, or: DesktopWidgetCorner.topRight)
-        originX = try? c.decodeIfPresent(Double.self, forKey: .originX)
-        originY = try? c.decodeIfPresent(Double.self, forKey: .originY)
-        width = min(max(c.value(.width, or: 220.0), 160), 480)
-        // Never let a stored opacity make the desktop widget invisible and unrecoverable.
-        opacity = min(max(c.value(.opacity, or: 0.9), 0.2), 1)
-        isClickThrough = c.value(.isClickThrough, or: false)
-        // `floatsAboveEverything` is what shipped through 1.2.1. A file written by
-        // that build has the bool and not the enum, and its two values are the first
-        // two cases, so it converts without asking the user anything.
-        if let stored = try? c.decodeIfPresent(DesktopWidgetDepth.self, forKey: .depth) {
-            depth = stored
-        } else {
-            let legacy = try? decoder.container(keyedBy: LegacyKeys.self)
-            let floated = legacy?.value(.floatsAboveEverything, or: true) ?? true
-            depth = floated ? .aboveEverything : .withWindows
-        }
-        showsOnAllSpaces = c.value(.showsOnAllSpaces, or: true)
-        dimsWhenInactive = c.value(.dimsWhenInactive, or: true)
-        inactiveOpacity = min(max(c.value(.inactiveOpacity, or: 0.55), 0.15), 1)
-        isCompact = c.value(.isCompact, or: true)
-        showsHistoryChart = c.value(.showsHistoryChart, or: false)
-    }
-}
-
 // MARK: - Notifications
 
 public enum ThresholdMetric: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
@@ -676,13 +508,13 @@ public enum ThresholdMetric: String, Sendable, Codable, CaseIterable, Equatable,
 
     public var label: String {
         switch self {
-        case .cpuUsage: return "Sustained CPU usage above"
-        case .memoryPressure: return "Memory pressure above"
-        case .diskFree: return "Startup disk free space below"
-        case .batteryLow: return "Battery drops below"
-        case .batteryFull: return "Battery reaches"
-        case .cpuTemperature: return "CPU temperature above"
-        case .thermalPressure: return "Thermal pressure reaches"
+        case .cpuUsage: return tr("CPU 使用率持续高于", "Sustained CPU usage above")
+        case .memoryPressure: return tr("内存压力高于", "Memory pressure above")
+        case .diskFree: return tr("启动磁盘可用空间低于", "Startup disk free space below")
+        case .batteryLow: return tr("电量低于", "Battery drops below")
+        case .batteryFull: return tr("电量达到", "Battery reaches")
+        case .cpuTemperature: return tr("CPU 温度高于", "CPU temperature above")
+        case .thermalPressure: return tr("散热压力达到", "Thermal pressure reaches")
         }
     }
 
@@ -803,18 +635,14 @@ public struct KeyboardShortcut: Sendable, Codable, Equatable, Hashable {
 
 public enum ShortcutAction: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
     case togglePanel = "togglePanel"
-    // The raw value is what a saved binding is keyed by on disk, so it stays
-    // "toggleOverlay" even though the feature is now the desktop widget.
-    case toggleDesktopWidget = "toggleOverlay"
     case toggleMenuBarItem = "toggleMenuBarItem"
     case openSettings = "openSettings"
 
     public var label: String {
         switch self {
-        case .togglePanel: return "Show / Hide Panel"
-        case .toggleDesktopWidget: return "Show / Hide Desktop Widget"
-        case .toggleMenuBarItem: return "Show / Hide Menu Bar Item"
-        case .openSettings: return "Open Settings"
+        case .togglePanel: return tr("显示或隐藏面板", "Show / Hide Panel")
+        case .toggleMenuBarItem: return tr("显示或隐藏菜单栏项目", "Show / Hide Menu Bar Item")
+        case .openSettings: return tr("打开设置", "Open Settings")
         }
     }
 }
@@ -830,7 +658,15 @@ public struct ShortcutSettings: Sendable, Codable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        bindings = c.value(.bindings, or: [:])
+        // Swift encodes enum-keyed dictionaries as alternating keys and values.
+        // Ignore retired actions without dropping the remaining shortcuts.
+        bindings = [:]
+        guard var entries = try? c.nestedUnkeyedContainer(forKey: .bindings) else { return }
+        while !entries.isAtEnd {
+            guard let key = try? entries.decode(String.self),
+                  let shortcut = try? entries.decode(KeyboardShortcut.self) else { break }
+            if let action = ShortcutAction(rawValue: key) { bindings[action] = shortcut }
+        }
     }
 }
 
@@ -839,6 +675,7 @@ public struct ShortcutSettings: Sendable, Codable, Equatable {
 public struct GeneralSettings: Sendable, Codable, Equatable {
     /// Seconds between sampling cycles. Individual collectors may run slower.
     public var updateInterval: TimeInterval
+    public var language: AppLanguage = .simplifiedChinese
     public var launchAtLogin: Bool
     public var appearance: AppearanceMode
     public var temperatureUnit: TemperatureUnit
@@ -849,12 +686,11 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
     public var throttlesWhenOccluded: Bool
     /// Suspend sampling entirely while on battery below a threshold.
     public var pausesOnLowPower: Bool
-    /// Fetch the public IP address. One of the two features that leave the machine,
-    /// the other being Sparkle's update check, which keeps its own preference.
+    /// Fetch the public IP address.
     public var fetchesPublicIP: Bool
     public var showsDockIcon: Bool
 
-    public init(updateInterval: TimeInterval = 2,
+    public init(updateInterval: TimeInterval = 1,
                 launchAtLogin: Bool = true,
                 appearance: AppearanceMode = .system,
                 temperatureUnit: TemperatureUnit = .celsius,
@@ -878,17 +714,18 @@ public struct GeneralSettings: Sendable, Codable, Equatable {
         self.showsDockIcon = showsDockIcon
     }
 
-    public static let allowedIntervals: [TimeInterval] = [0.5, 1, 2, 3, 5, 10, 30]
+    public static let allowedIntervals: [TimeInterval] = [1, 2, 3, 5, 10, 30]
 
     private enum CodingKeys: String, CodingKey {
-        case updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
+        case language, updateInterval, launchAtLogin, appearance, temperatureUnit, networkRateUnit
         case byteUnitStyle, showsPercentSign, throttlesWhenOccluded, pausesOnLowPower
         case fetchesPublicIP, showsDockIcon
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        updateInterval = min(max(c.value(.updateInterval, or: 2.0), 0.5), 60)
+        language = c.value(.language, or: AppLanguage.simplifiedChinese)
+        updateInterval = min(max(c.value(.updateInterval, or: 1.0), 1), 60)
         launchAtLogin = c.value(.launchAtLogin, or: false)
         appearance = c.value(.appearance, or: AppearanceMode.system)
         temperatureUnit = c.value(.temperatureUnit, or: TemperatureUnit.celsius)
@@ -1002,7 +839,6 @@ public struct Settings: Sendable, Codable, Equatable {
     public var menuBar: MenuBarSettings
     public var panel: PanelSettings
     public var charts: ChartSettings
-    public var desktopWidget: DesktopWidgetSettings
     public var notifications: NotificationSettings
     public var shortcuts: ShortcutSettings
     public var theme: ThemeSettings
@@ -1014,7 +850,6 @@ public struct Settings: Sendable, Codable, Equatable {
                 menuBar: MenuBarSettings = .init(),
                 panel: PanelSettings = .init(),
                 charts: ChartSettings = .init(),
-                desktopWidget: DesktopWidgetSettings = .init(),
                 notifications: NotificationSettings = .init(),
                 shortcuts: ShortcutSettings = .init(),
                 theme: ThemeSettings = .init()) {
@@ -1023,7 +858,6 @@ public struct Settings: Sendable, Codable, Equatable {
         self.menuBar = menuBar
         self.panel = panel
         self.charts = charts
-        self.desktopWidget = desktopWidget
         self.notifications = notifications
         self.shortcuts = shortcuts
         self.theme = theme
@@ -1032,8 +866,6 @@ public struct Settings: Sendable, Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, general, menuBar, panel, charts, notifications
         case shortcuts, theme
-        // Stored under the old name so an installed copy keeps its settings.
-        case desktopWidget = "overlay"
     }
 
     public init(from decoder: Decoder) throws {
@@ -1043,7 +875,6 @@ public struct Settings: Sendable, Codable, Equatable {
         menuBar = c.value(.menuBar, or: MenuBarSettings())
         panel = c.value(.panel, or: PanelSettings())
         charts = c.value(.charts, or: ChartSettings())
-        desktopWidget = c.value(.desktopWidget, or: DesktopWidgetSettings())
         notifications = c.value(.notifications, or: NotificationSettings())
         shortcuts = c.value(.shortcuts, or: ShortcutSettings())
         theme = c.value(.theme, or: ThemeSettings())
@@ -1053,14 +884,11 @@ public struct Settings: Sendable, Codable, Equatable {
     ///
     /// This drives the engine's enabled-source set, and is why a user who only
     /// wants a CPU readout never pays for IOKit battery or SMC sensor polling.
-    public func requiredSources(panelVisible: Bool, desktopWidgetVisible: Bool) -> Set<CollectorID> {
+    public func requiredSources(panelVisible: Bool) -> Set<CollectorID> {
         var sources = Set<CollectorID>()
         for item in menuBar.enabledItems { sources.insert(item.metric.requiredSource) }
         if panelVisible {
             for module in panel.visibleModules { sources.insert(module.requiredSource) }
-        }
-        if desktopWidgetVisible {
-            for module in desktopWidget.modules { sources.insert(module.requiredSource) }
         }
         if notifications.isEnabled {
             for rule in notifications.enabledRules { sources.insert(rule.metric.requiredSource) }
@@ -1072,7 +900,7 @@ public struct Settings: Sendable, Codable, Equatable {
 
     /// Number of retained samples implied by the chart history and update interval.
     public var historyCapacity: Int {
-        let interval = max(general.updateInterval, 0.5)
+        let interval = max(general.updateInterval, 1)
         return min(max(Int(charts.historyDuration / interval) + 2, 30), 4096)
     }
 }

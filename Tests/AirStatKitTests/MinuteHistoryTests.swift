@@ -182,22 +182,14 @@ struct HistoryChartSettingsTests {
     func decodesDefaults() throws {
         let panel = try JSONDecoder().decode(PanelSettings.self, from: Data("{}".utf8))
         #expect(panel.showsHistoryChart == false)
-        let widget = try JSONDecoder().decode(DesktopWidgetSettings.self, from: Data("{}".utf8))
-        #expect(widget.showsHistoryChart == false)
     }
 
-    @Test("the toggles round trip")
+    @Test("the panel toggle round trips")
     func roundTrip() throws {
         var panel = PanelSettings()
         panel.showsHistoryChart = true
         let decodedPanel = try JSONDecoder().decode(PanelSettings.self, from: JSONEncoder().encode(panel))
         #expect(decodedPanel.showsHistoryChart == true)
-
-        var widget = DesktopWidgetSettings()
-        widget.showsHistoryChart = true
-        let decodedWidget = try JSONDecoder().decode(DesktopWidgetSettings.self,
-                                                     from: JSONEncoder().encode(widget))
-        #expect(decodedWidget.showsHistoryChart == true)
     }
 }
 

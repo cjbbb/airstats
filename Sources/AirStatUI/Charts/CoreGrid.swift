@@ -48,7 +48,7 @@ public struct CoreGrid: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Per-core CPU utilisation")
+        .accessibilityLabel(tr("各核心 CPU 使用率", "Per-core CPU utilisation"))
         .accessibilityValue(accessibilityValue)
     }
 
@@ -142,25 +142,25 @@ public struct CoreGrid: View {
 
     private static func clusterLabel(_ kind: CoreKind, count: Int) -> String {
         switch kind {
-        case .efficiency: return "\(count) efficiency"
-        case .performance: return "\(count) performance"
-        case .unknown: return "\(count) cores"
+        case .efficiency: return tr("\(count) 个能效核", "\(count) efficiency")
+        case .performance: return tr("\(count) 个性能核", "\(count) performance")
+        case .unknown: return tr("\(count) 个核心", "\(count) cores")
         }
     }
 
     /// A screen reader gets the shape as numbers: per-cluster averages plus the
     /// busiest single core, which is what the picture is actually saying.
     private var accessibilityValue: String {
-        guard !cores.isEmpty else { return "No per-core data" }
+        guard !cores.isEmpty else { return tr("暂无核心数据", "No per-core data") }
         var parts: [String] = []
         for group in clusters {
             let slice = cores[group.range]
             let average = slice.reduce(0.0) { $0 + $1.busy } / Double(slice.count)
             parts.append("\(Self.clusterLabel(group.kind, count: slice.count))"
-                         + " averaging \(formatter.percent(average))")
+                         + tr("，平均 \(formatter.percent(average))", " averaging \(formatter.percent(average))"))
         }
         let busiest = cores.reduce(0.0) { max($0, $1.busy) }
-        parts.append("busiest core \(formatter.percent(busiest))")
+        parts.append(tr("最高核心使用率 \(formatter.percent(busiest))", "busiest core \(formatter.percent(busiest))"))
         return parts.joined(separator: ", ") + "."
     }
 }

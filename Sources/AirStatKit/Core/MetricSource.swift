@@ -8,14 +8,14 @@ public enum CollectorID: String, Sendable, Equatable, Hashable, CaseIterable, Co
     public var label: String {
         switch self {
         case .cpu: return "CPU"
-        case .memory: return "Memory"
+        case .memory: return tr("内存", "Memory")
         case .gpu: return "GPU"
-        case .network: return "Network"
-        case .disk: return "Disk"
-        case .power: return "Battery"
-        case .thermal: return "Temperature"
-        case .processes: return "Processes"
-        case .system: return "System"
+        case .network: return tr("网络", "Network")
+        case .disk: return tr("磁盘", "Disk")
+        case .power: return tr("电池", "Battery")
+        case .thermal: return tr("温度", "Temperature")
+        case .processes: return tr("进程", "Processes")
+        case .system: return tr("系统", "System")
         }
     }
 
@@ -46,8 +46,6 @@ public enum SamplingActivity: Int, Sendable, Equatable, Hashable, Comparable {
     case occluded = 1
     /// Normal state: menu bar visible, panel closed.
     case menuBar = 2
-    /// Desktop widget window on screen. Same cadence as menu bar, wider source set.
-    case desktopWidget = 3
     /// Panel is open. Full cadence, all enabled sources including processes.
     case panel = 4
 
@@ -59,7 +57,6 @@ public enum SamplingActivity: Int, Sendable, Equatable, Hashable, Comparable {
         case .suspended: return .infinity
         case .occluded: return 4
         case .menuBar: return 1
-        case .desktopWidget: return 1
         case .panel: return 1
         }
     }

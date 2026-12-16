@@ -20,8 +20,21 @@ Scripts/build.sh          # debug .app bundle
 Scripts/build.sh release  # optimised .app bundle
 ```
 
-To run your build, quit the running copy, replace `/Applications/AirStats.app` with the
-one the script prints, and launch it.
+Open the app at the path printed by the script. This fork keeps its preferences
+separate from the upstream app.
+
+On Command Line Tools 27 without SwiftUI macros, use the bundled macOS 26 SDK
+and the Command Line Tools testing framework:
+
+```sh
+developer="$(xcode-select -p)"
+fw="$developer/Library/Developer/Frameworks"
+export SDKROOT="$developer/SDKs/MacOSX26.sdk"
+swift test --sdk "$SDKROOT" --build-system native \
+  -Xswiftc -F -Xswiftc "$fw" -Xlinker -F -Xlinker "$fw" \
+  -Xlinker -rpath -Xlinker "$fw"
+unset SDKROOT
+```
 
 ## Before you open a pull request
 
@@ -38,7 +51,7 @@ If you touched anything that draws, attach the relevant render. If you touched a
 collector, say what you diffed its output against.
 
 `--probe` prints raw collector output, so you can check it against `top`, `vm_stat`,
-`netstat -ib`, `ioreg` and `pmset`. `--render` draws the menu bar, panel, desktop widget and
+`netstat -ib`, `ioreg` and `pmset`. `--render` draws the menu bar, panel and
 settings from fixture data at both appearances and both backing scales. Neither needs a
 screen. `NSVisualEffectView` renders nothing offscreen, though, so a render shows layout
 and SwiftUI drawing only: materials and translucency can only be judged on screen.

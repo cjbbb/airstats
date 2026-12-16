@@ -198,18 +198,18 @@ struct PerformanceTests {
                                                    isStale: false))
         }
         // This runs on the main actor on every snapshot and on every settings revision.
-        // At the default 2 s cadence a millisecond here is 0.05% of a core; the budget
+        // At the default 1 s cadence a millisecond here is 0.1% of a core; the budget
         // is set at the point where the menu bar would start costing real battery.
         expectWithinBudget(result, nanoseconds: 5_000_000)
     }
 
-    @Test("building the menu bar model with the shipped two readouts")
+    @Test("building the menu bar model with the three default readouts")
     func menuBarModelDefault() {
         let settings = Settings()
         let history = Self.filledHistory()
         let snapshot = SnapshotFixtures.nominal
 
-        let result = Benchmark.measure("MenuBarRenderModel, default 2 readouts",
+        let result = Benchmark.measure("MenuBarRenderModel, default 3 readouts",
                                        iterations: 200) {
             Benchmark.blackHole(MenuBarRenderModel(snapshot: snapshot,
                                                    history: history,
@@ -403,10 +403,10 @@ struct MainActorPerformanceTests {
     func settingsUpdate() {
         let (engine, store) = Self.makeEngine()
         withExtendedLifetime(engine) {
-            var value = 0.5
+            var value = 1.0
             let result = Benchmark.measure("SettingsStore.update", iterations: 300) {
-                value = value > 0.9 ? 0.5 : value + 0.01
-                store.update { $0.desktopWidget.opacity = value }
+                value = value == 1 ? 2 : 1
+                store.update { $0.general.updateInterval = value }
             }
             // Copies the tree, mutates, sanitises, compares for equality and schedules
             // a save. A slider drag runs this at display rate.

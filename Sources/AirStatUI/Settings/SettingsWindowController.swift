@@ -8,18 +8,15 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     private let engine: MetricsEngine
     private let settings: SettingsStore
-    private let updater: SoftwareUpdater?
     /// Shared with the threshold monitor, so the notifications pane reports the same
     /// grant the alerts actually depend on rather than a second opinion.
     private let authority: NotificationAuthority?
     private var window: NSWindow?
 
     public init(engine: MetricsEngine, settings: SettingsStore,
-                updater: SoftwareUpdater? = nil,
                 authority: NotificationAuthority? = nil) {
         self.engine = engine
         self.settings = settings
-        self.updater = updater
         self.authority = authority
         super.init()
     }
@@ -51,12 +48,11 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
     private func makeWindow() -> NSWindow {
         let window = NSWindow()
         let root = SettingsRootView(settings: settings, engine: engine,
-                                    updater: updater,
                                     authority: authority) { [weak window] tab in
             window?.title = tab.label
         }
         window.delegate = self
-        window.title = "AirStats Settings"
+        window.title = tr("AirStats 设置", "AirStats Settings")
         window.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         window.isReleasedWhenClosed = false
 
@@ -100,8 +96,6 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
 struct SettingsRootView: View {
     let settings: SettingsStore
     let engine: MetricsEngine?
-    /// Nil in the offscreen renderer, which has no app lifecycle to hang an updater on.
-    let updater: SoftwareUpdater?
     /// Nil for the same reason: `UNUserNotificationCenter` traps outside an app bundle.
     let authority: NotificationAuthority?
     /// Lets the window title follow the selected pane, which is what System
@@ -122,12 +116,11 @@ struct SettingsRootView: View {
     /// a form row sliding behind three buttons is worse than a band of plain glass.
     private static let titlebarInset: CGFloat = 28
 
-    init(settings: SettingsStore, engine: MetricsEngine? = nil, updater: SoftwareUpdater? = nil,
+    init(settings: SettingsStore, engine: MetricsEngine? = nil,
          authority: NotificationAuthority? = nil,
          initialTab: SettingsTab? = nil, onPaneChange: ((SettingsTab) -> Void)? = nil) {
         self.settings = settings
         self.engine = engine
-        self.updater = updater
         self.authority = authority
         self.onPaneChange = onPaneChange
         _tab = State(initialValue: initialTab ?? SettingsTab.renderDefault)
@@ -154,7 +147,10 @@ struct SettingsRootView: View {
         }
         .padding(.top, SettingsRootView.titlebarInset)
         .frame(width: windowWidth, height: windowHeight)
+        .id(settings.settings.general.language)
+        .environment(\.locale, Locale(identifier: settings.settings.general.language.rawValue))
         .onAppear { onPaneChange?(tab) }
+        .onChange(of: settings.settings.general.language) { _, _ in onPaneChange?(tab) }
         .onChange(of: tab) { _, newValue in
             onPaneChange?(newValue)
         }
@@ -249,12 +245,12 @@ struct SettingsRootView: View {
                     // and nothing happened when VoiceOver activated them.
                     .accessibilityLabel(item.label)
                     .accessibilityAddTraits(item == tab ? [.isSelected, .isButton] : .isButton)
-                    .accessibilityHint("Show \(item.label) settings")
+                    .accessibilityHint(tr("显示\(item.label)设置", "Show \(item.label) settings"))
                 }
             }
             .padding(Design.Space.m)
         }
-        .accessibilityLabel("Settings sections")
+        .accessibilityLabel(tr("设置分类", "Settings sections"))
     }
 
     private var windowWidth: CGFloat { SettingsRootView.windowSize.width }
@@ -264,14 +260,13 @@ struct SettingsRootView: View {
     @ViewBuilder
     private var pane: some View {
         switch tab {
-        case .general: GeneralPane(settings: settings, updater: updater)
+        case .general: GeneralPane(settings: settings)
         case .menuBar: MenuBarPane(settings: settings, engine: engine)
         case .appearance: AppearancePane(settings: settings)
-        case .desktopWidget: DesktopWidgetPane(settings: settings, engine: engine)
         case .notifications: NotificationsPane(settings: settings, engine: engine,
                                                authority: authority)
         case .shortcuts: ShortcutsPane(settings: settings)
-        case .about: AboutPane(settings: settings, engine: engine, updater: updater)
+        case .about: AboutPane(settings: settings, engine: engine)
         }
     }
 

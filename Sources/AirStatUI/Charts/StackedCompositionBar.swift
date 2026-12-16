@@ -193,12 +193,12 @@ public struct StackedCompositionBar: View {
     }
 
     private var accessibilityValue: String {
-        guard total > 0 else { return "No data" }
+        guard total > 0 else { return tr("暂无数据", "No data") }
         let parts = segments.map { segment in
             let share = formatter.percent(segment.value / total)
             return "\(segment.label) \(format.string(segment.value, using: formatter)), \(share)"
         }
-        return "Total \(format.string(total, using: formatter)). " + parts.joined(separator: ". ")
+        return tr("总计 \(format.string(total, using: formatter))。", "Total \(format.string(total, using: formatter)). ") + parts.joined(separator: ". ")
     }
 }
 
@@ -209,15 +209,15 @@ extension CompositionSegment {
         let tint = Design.Palette.metric(.memory)
         let shades = ChartPalette.composition(tint, count: 4)
         return [
-            CompositionSegment(id: "app", label: "App", value: Double(memory.appBytes),
+            CompositionSegment(id: "app", label: tr("应用", "App"), value: Double(memory.appBytes),
                                tint: shades[0]),
-            CompositionSegment(id: "wired", label: "Wired", value: Double(memory.wiredBytes),
+            CompositionSegment(id: "wired", label: tr("常驻", "Wired"), value: Double(memory.wiredBytes),
                                tint: shades[1]),
-            CompositionSegment(id: "compressed", label: "Compressed", shortLabel: "Comp",
+            CompositionSegment(id: "compressed", label: tr("已压缩", "Compressed"), shortLabel: tr("压缩", "Comp"),
                                value: Double(memory.compressedBytes), tint: shades[2]),
-            CompositionSegment(id: "cached", label: "Cached", value: Double(memory.cachedBytes),
+            CompositionSegment(id: "cached", label: tr("缓存", "Cached"), value: Double(memory.cachedBytes),
                                tint: shades[3]),
-            CompositionSegment(id: "free", label: "Free", value: Double(memory.freeBytes),
+            CompositionSegment(id: "free", label: tr("可用", "Free"), value: Double(memory.freeBytes),
                                tint: Design.Palette.track, isRemainder: true),
         ]
     }

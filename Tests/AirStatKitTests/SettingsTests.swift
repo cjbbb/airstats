@@ -12,40 +12,9 @@ struct SettingsDecodingTests {
     @Test("an empty object yields full defaults")
     func emptyObject() throws {
         let settings = try decode("{}")
-        #expect(settings.general.updateInterval == 2)
+        #expect(settings.general.updateInterval == 1)
         #expect(settings.menuBar.items.count == MenuBarSettings.defaultItems.count)
         #expect(settings.panel.collapsedModules == PanelSettings.defaultCollapsed)
-    }
-
-    /// A settings file written by 1.2.1 or earlier has `floatsAboveEverything` and no
-    /// `depth`, and the upgrade must not silently move anyone's desktop widget.
-    @Test("a pre-1.3 desktop widget layer converts from the old boolean")
-    func desktopWidgetDepthMigratesFromLegacyBool() throws {
-        #expect(try decode(#"{"overlay":{"floatsAboveEverything":true}}"#).desktopWidget.depth
-                == .aboveEverything)
-        #expect(try decode(#"{"overlay":{"floatsAboveEverything":false}}"#).desktopWidget.depth
-                == .withWindows)
-        #expect(try decode(#"{"overlay":{}}"#).desktopWidget.depth == .aboveEverything)
-    }
-
-    /// The new key wins, so a file that somehow carries both is not dragged backwards
-    /// by the one nothing writes any more.
-    @Test("a stored layer beats the boolean it replaced")
-    func desktopWidgetDepthPrefersTheNewKey() throws {
-        let settings = try decode(#"{"overlay":{"depth":"wallpaper","floatsAboveEverything":true}}"#)
-        #expect(settings.desktopWidget.depth == .wallpaper)
-    }
-
-    /// Round-tripping must not resurrect the retired key, or every save would write a
-    /// field the next version has to keep reading.
-    @Test("saving a desktop widget writes the layer and not the old boolean")
-    func desktopWidgetDepthRoundTrips() throws {
-        var settings = Settings()
-        settings.desktopWidget.depth = .wallpaper
-        let data = try JSONEncoder().encode(settings)
-        let text = String(decoding: data, as: UTF8.self)
-        #expect(!text.contains("floatsAboveEverything"))
-        #expect(try JSONDecoder().decode(Settings.self, from: data).desktopWidget.depth == .wallpaper)
     }
 
     /// Asserted by content, not against the constant the app reads. The defaults check
@@ -99,7 +68,7 @@ struct SettingsDecodingTests {
         let settings = try decode("""
         {"general":{"updateInterval":"not a number","launchAtLogin":true,"temperatureUnit":"kelvin"}}
         """)
-        #expect(settings.general.updateInterval == 2)          // fell back
+        #expect(settings.general.updateInterval == 1)          // fell back
         #expect(settings.general.launchAtLogin == true)        // survived
         #expect(settings.general.temperatureUnit == .celsius)  // unknown enum fell back
     }
@@ -108,12 +77,9 @@ struct SettingsDecodingTests {
     func clamping() throws {
         let settings = try decode("""
         {"general":{"updateInterval":9999},
-         "overlay":{"opacity":0.0,"width":10000},
          "charts":{"historyDuration":999999}}
         """)
         #expect(settings.general.updateInterval == 60)
-        #expect(settings.desktopWidget.opacity == 0.2)   // never invisible
-        #expect(settings.desktopWidget.width == 480)
         #expect(settings.charts.historyDuration == 3600)
     }
 
@@ -150,14 +116,13 @@ struct SettingsDecodingTests {
     func roundTrip() throws {
         var original = Settings()
         original.general.temperatureUnit = .fahrenheit
-        original.desktopWidget.isEnabled = true
         original.menuBar.items.append(MenuBarItemConfig(metric: .gpuUsage, style: .graph))
         let data = try JSONEncoder().encode(original)
         let restored = try JSONDecoder().decode(Settings.self, from: data)
         #expect(restored == original)
     }
 
-    /// Every settings file written before Sparkle still holds the home-made checker's
+    /// Old settings files can still contain the retired update checker's
     /// keys. They are read by nothing now, and a decoder that choked on them would
     /// throw away the user's whole configuration to say so.
     @Test("a file from the retired update checker still loads")
@@ -168,7 +133,7 @@ struct SettingsDecodingTests {
          "general":{"checksForUpdates":false,"notifiesAboutUpdates":false,"launchAtLogin":true}}
         """)
         #expect(settings.general.launchAtLogin)
-        #expect(settings.general.updateInterval == 2)
+        #expect(settings.general.updateInterval == 1)
     }
 
     @Test("truncated JSON throws so the caller can fall back to the backup")
@@ -186,7 +151,7 @@ struct RequiredSourceTests {
     func menuBarOnly() {
         var settings = Settings()
         settings.menuBar.items = [MenuBarItemConfig(metric: .cpuUsage)]
-        let sources = settings.requiredSources(panelVisible: false, desktopWidgetVisible: false)
+        let sources = settings.requiredSources(panelVisible: false)
         #expect(sources.contains(.cpu))
         #expect(!sources.contains(.power))     // nothing on screen needs the battery
         #expect(!sources.contains(.processes)) // the expensive one stays off
@@ -196,7 +161,7 @@ struct RequiredSourceTests {
     func panelOpen() {
         var settings = Settings()
         settings.menuBar.items = [MenuBarItemConfig(metric: .cpuUsage)]
-        let sources = settings.requiredSources(panelVisible: true, desktopWidgetVisible: false)
+        let sources = settings.requiredSources(panelVisible: true)
         #expect(sources.contains(.processes))
         #expect(sources.contains(.power))
     }
@@ -207,7 +172,7 @@ struct RequiredSourceTests {
         settings.menuBar.items = [MenuBarItemConfig(metric: .cpuUsage)]
         settings.notifications.isEnabled = true
         settings.notifications.rules = [ThresholdRule(metric: .batteryLow, isEnabled: true)]
-        let sources = settings.requiredSources(panelVisible: false, desktopWidgetVisible: false)
+        let sources = settings.requiredSources(panelVisible: false)
         #expect(sources.contains(.power))
     }
 }
@@ -227,9 +192,8 @@ struct HistoryCapacityTests {
     @Test("capacity stays bounded at the fastest interval and longest retention")
     func bounded() {
         var settings = Settings()
-        settings.general.updateInterval = 0.5
+        settings.general.updateInterval = 1
         settings.charts.historyDuration = 3600
-        // 7200 samples would be honest but wasteful; the cap keeps memory predictable.
-        #expect(settings.historyCapacity == 4096)
+        #expect(settings.historyCapacity == 3602)
     }
 }

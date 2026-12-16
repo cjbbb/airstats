@@ -126,7 +126,7 @@ struct PanelModuleView: View {
         }
         .accessibilityLabel(module.label)
         .accessibilityValue(summary.value ?? "")
-        .accessibilityHint(isExpanded ? "Collapse" : "Expand")
+        .accessibilityHint(isExpanded ? tr("收起", "Collapse") : tr("展开", "Expand"))
     }
 
     @ViewBuilder
@@ -206,7 +206,7 @@ extension PanelSummary {
         case .memory:
             guard let memory = engine.memory.value else { return PanelSummary() }
             return PanelSummary(value: formatter.memory(memory.usedBytes),
-                                caption: "used")
+                                caption: tr("已用", "used"))
         case .gpu:
             guard let gpu = engine.gpu.value, let device = gpu.primary else { return PanelSummary() }
             guard let utilization = device.utilization else {
@@ -226,16 +226,16 @@ extension PanelSummary {
         case .disk:
             guard let disk = engine.disk.value, let root = disk.rootVolume else { return PanelSummary() }
             return PanelSummary(value: formatter.storage(root.availableBytes),
-                                caption: "free")
+                                caption: tr("可用", "free"))
         case .battery:
             guard let power = engine.power.value else { return PanelSummary() }
             guard power.hasBattery, let percentage = power.percentage else {
-                return PanelSummary(value: power.isPluggedIn ? "AC" : MetricFormatter.unavailable,
+                return PanelSummary(value: power.isPluggedIn ? tr("外接电源", "AC") : MetricFormatter.unavailable,
                                     icon: "powerplug",
                                     emphasis: .state)
             }
             return PanelSummary(value: formatter.percentValue(percentage),
-                                caption: power.isCharging ? "charging" : nil)
+                                caption: power.isCharging ? tr("充电中", "charging") : nil)
         case .thermal:
             guard let thermal = engine.thermal.value else { return PanelSummary() }
             guard let celsius = thermal.cpuCelsius else {
@@ -246,10 +246,10 @@ extension PanelSummary {
         case .processes:
             guard let processes = engine.processes.value else { return PanelSummary() }
             return PanelSummary(value: formatter.count(processes.totalProcessCount),
-                                caption: "running")
+                                caption: tr("运行中", "running"))
         case .system:
             guard let system = engine.system.value else { return PanelSummary() }
-            return PanelSummary(value: formatter.uptime(system.uptime), caption: "uptime")
+            return PanelSummary(value: formatter.uptime(system.uptime), caption: tr("运行时间", "uptime"))
         }
     }
 

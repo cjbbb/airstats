@@ -17,8 +17,6 @@ public final class PanelController: NSObject, NSWindowDelegate {
 
     private let engine: MetricsEngine
     private let settings: SettingsStore
-    /// Absent in the offscreen renderer. The panel's update row is drawn from it.
-    private let updates: SoftwareUpdater?
     private var window: PanelWindow?
     private var layout: PanelLayoutState?
     private var isDisclosureTransitionActive = false
@@ -45,20 +43,14 @@ public final class PanelController: NSObject, NSWindowDelegate {
     /// Pending release of the hidden panel's view tree. See `scheduleWindowRelease`.
     private var releaseTask: Task<Void, Never>?
 
-    /// How long a hidden panel keeps its window alive before the view tree is thrown
-    /// away.
-    ///
-    /// The panel's SwiftUI graph costs 9.6 MB of dirty, non-reclaimable heap
-    /// (`footprint`, MALLOC_SMALL, this machine) and an ordered-out window keeps every
-    /// byte of it for the life of the process. Rebuilding costs 27 ms, which is far too
-    /// much to pay on a panel the user opens every few minutes — so the window survives
-    /// bursts of use and is only released once the panel has genuinely been left alone.
-    private static let windowReleaseDelay: Duration = .seconds(120)
+    // Retain the view tree across a quick reopen. Release it sooner if macOS
+    // signals pressure, without polling or adding a periodic timer.
+    private static let windowReleaseDelay: Duration = .seconds(30)
+    private var pressureSource: DispatchSourceMemoryPressure?
 
-    public init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater? = nil) {
+    public init(engine: MetricsEngine, settings: SettingsStore) {
         self.engine = engine
         self.settings = settings
-        self.updates = updates
         super.init()
     }
 
@@ -79,9 +71,9 @@ public final class PanelController: NSObject, NSWindowDelegate {
     // MARK: Presentation
 
     public func show(anchoredTo anchor: NSRect?, on screen: NSScreen?) {
-        releaseTask?.cancel()
-        releaseTask = nil
+        cancelWindowRelease()
         let window = existingOrNewWindow()
+        window.title = tr("AirStats 面板", "AirStats Panel")
         layout?.isPresented = true
         lastAnchor = anchor
         lastScreen = screen ?? anchor.flatMap(Self.screen(containing:))
@@ -127,9 +119,9 @@ public final class PanelController: NSObject, NSWindowDelegate {
                 guard let self, self.presentation == generation else { return }
                 window.orderOut(nil)
                 self.layout?.isPresented = false
+                self.scheduleWindowRelease()
             }
         }
-        scheduleWindowRelease()
         WindowLog.log("panel hidden monitors=\(activeEventMonitorCount)")
     }
 
@@ -139,21 +131,41 @@ public final class PanelController: NSObject, NSWindowDelegate {
     /// *closed* in the application's window list, so a panel opened once at breakfast
     /// still holds its whole view graph at midnight.
     private func scheduleWindowRelease() {
-        releaseTask?.cancel()
+        cancelWindowRelease()
+        if let pressure = engine.memory.value?.memoryPressure, pressure != .normal {
+            releaseHiddenWindow()
+            return
+        }
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.releaseHiddenWindow() }
+        }
+        pressureSource = source
+        source.activate()
         releaseTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.windowReleaseDelay)
-            guard !Task.isCancelled, let self, !self.isVisible, let window = self.window else { return }
-            self.releaseTask = nil
-            self.window = nil
-            self.layout = nil
-            self.lastAnchor = nil
-            self.lastScreen = nil
-            // Dropping the delegate first: `close` notifies it, and this controller has
-            // nothing useful to do with a resize on a window it is discarding.
-            window.delegate = nil
-            window.close()
-            WindowLog.log("panel window released after \(Self.windowReleaseDelay) hidden")
+            guard !Task.isCancelled else { return }
+            self?.releaseHiddenWindow()
         }
+    }
+
+    private func cancelWindowRelease() {
+        pressureSource?.cancel()
+        pressureSource = nil
+        releaseTask?.cancel()
+        releaseTask = nil
+    }
+
+    private func releaseHiddenWindow() {
+        guard !isVisible, let window else { return }
+        cancelWindowRelease()
+        self.window = nil
+        layout = nil
+        lastAnchor = nil
+        lastScreen = nil
+        window.delegate = nil
+        window.close()
+        WindowLog.log("hidden panel released")
     }
 
     public func reanchor(to anchor: NSRect?, on screen: NSScreen?) {
@@ -173,7 +185,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         layout.toggleModule = { [weak self] module in
             self?.toggleModule(module)
         }
-        let root = PanelRootView(engine: engine, settings: settings, updates: updates,
+        let root = PanelRootView(engine: engine, settings: settings,
                                  layout: layout)
             .environment(\.panelActions, PanelActions(
                 openSettings: { [weak self] in self?.onRequestSettings?() },
@@ -537,7 +549,7 @@ final class PanelWindow: NSPanel {
         // the system's own menu bar extras do.
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isMovableByWindowBackground = false
-        title = "AirStats Panel"
+        title = tr("AirStats 面板", "AirStats Panel")
 
         self.contentView = glassWindowBackdrop(around: contentView,
                                                cornerRadius: Design.Radius.panel)

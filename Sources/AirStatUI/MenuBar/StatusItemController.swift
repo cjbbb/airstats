@@ -19,11 +19,15 @@ enum MenuBarItemLayout: Equatable {
             self = .hidden
             return
         }
-        let enabled = settings.enabledItems.map(\.id)
+        guard !settings.usesCombinedItem else {
+            self = .combined
+            return
+        }
+        let enabled = settings.items.compactMap { $0.isEnabled ? $0.id : nil }
         // Separate items with nothing enabled would put no item on the bar at all, and
         // with it no way back into the app short of a hot key. The combined item draws
         // an empty readout at a clickable minimum width, so it stands in.
-        guard !settings.usesCombinedItem, !enabled.isEmpty else {
+        guard !enabled.isEmpty else {
             self = .combined
             return
         }
@@ -52,6 +56,7 @@ public final class StatusItemController {
     private let settings: SettingsStore
     private var hosted: [Hosted] = []
     private var layout: MenuBarItemLayout?
+    private var layoutLanguage: AppLanguage?
     /// The item the user last clicked. Everything anchored to "the status item" means
     /// this one, because with several of them the only sensible answer is the one the
     /// user just touched.
@@ -113,7 +118,9 @@ public final class StatusItemController {
     /// where they dragged it from its autosaved position.
     private func syncLayout() {
         let desired = MenuBarItemLayout(settings: settings.settings.menuBar)
-        guard desired != layout else { return }
+        let language = settings.settings.general.language
+        guard desired != layout || layoutLanguage != language else { return }
+        layoutLanguage = language
         tearDownItems()
         layout = desired
 
@@ -121,7 +128,7 @@ public final class StatusItemController {
         case .combined:
             if let entry = makeItem(readout: nil,
                                     autosaveName: StatusItemController.combinedAutosaveName,
-                                    label: "AirStats system statistics") {
+                                    label: tr("AirStats 系统监控", "AirStats system statistics")) {
                 hosted = [entry]
             }
 

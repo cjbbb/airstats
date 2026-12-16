@@ -83,9 +83,9 @@ public enum MemoryPressureLevel: Int, Sendable, Equatable, Hashable, Codable, Co
 
     public var label: String {
         switch self {
-        case .normal: return "Normal"
-        case .warning: return "Warning"
-        case .critical: return "Critical"
+        case .normal: return tr("正常", "Normal")
+        case .warning: return tr("警告", "Warning")
+        case .critical: return tr("严重", "Critical")
         }
     }
 }
@@ -185,7 +185,7 @@ public struct GPUDevice: Sendable, Equatable, Hashable, Identifiable {
     }
 
     /// What to call this device's memory in the UI.
-    public var memoryLabel: String { hasUnifiedMemory ? "Memory" : "VRAM" }
+    public var memoryLabel: String { hasUnifiedMemory ? tr("内存", "Memory") : tr("显存", "VRAM") }
 }
 
 public struct GPUSnapshot: Sendable, Equatable {
@@ -212,12 +212,12 @@ public enum ConnectionType: String, Sendable, Equatable, Hashable, Codable {
     public var label: String {
         switch self {
         case .wifi: return "Wi-Fi"
-        case .ethernet: return "Ethernet"
-        case .cellular: return "Cellular"
+        case .ethernet: return tr("以太网", "Ethernet")
+        case .cellular: return tr("蜂窝网络", "Cellular")
         case .vpn: return "VPN"
-        case .loopback: return "Loopback"
-        case .other: return "Other"
-        case .none: return "Offline"
+        case .loopback: return tr("回环", "Loopback")
+        case .other: return tr("其他", "Other")
+        case .none: return tr("离线", "Offline")
         }
     }
 }
@@ -505,10 +505,10 @@ public enum ThermalPressure: Int, Sendable, Equatable, Hashable, Codable, Compar
 
     public var label: String {
         switch self {
-        case .nominal: return "Nominal"
-        case .fair: return "Fair"
-        case .serious: return "Serious"
-        case .critical: return "Critical"
+        case .nominal: return tr("正常", "Nominal")
+        case .fair: return tr("轻度", "Fair")
+        case .serious: return tr("较高", "Serious")
+        case .critical: return tr("严重", "Critical")
         }
     }
 }
@@ -584,11 +584,11 @@ public enum ProcessSortKey: String, Sendable, Equatable, Hashable, Codable, Case
     public var label: String {
         switch self {
         case .cpu: return "CPU"
-        case .memory: return "Memory"
-        case .energy: return "Energy"
-        case .diskIO: return "Disk"
-        case .networkIO: return "Network"
-        case .name: return "Name"
+        case .memory: return tr("内存", "Memory")
+        case .energy: return tr("能耗", "Energy")
+        case .diskIO: return tr("磁盘", "Disk")
+        case .networkIO: return tr("网络", "Network")
+        case .name: return tr("名称", "Name")
         case .pid: return "PID"
         }
     }

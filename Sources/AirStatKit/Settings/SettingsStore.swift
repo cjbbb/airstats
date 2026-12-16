@@ -13,6 +13,9 @@ public final class SettingsStore {
     public private(set) var settings: Settings {
         didSet {
             guard settings != oldValue else { return }
+            if controlsLanguage && settings.general.language != oldValue.general.language {
+                AppLanguage.current = settings.general.language
+            }
             SettingsStore.currentTheme = settings.theme
             revision &+= 1
             scheduleSave()
@@ -39,12 +42,14 @@ public final class SettingsStore {
     /// so the UI can tell the user rather than silently resetting their setup.
     public private(set) var loadDiagnostic: String?
 
+    private let controlsLanguage: Bool
     private let fileURL: URL
     private let backupURL: URL
     private var saveTask: Task<Void, Never>?
     private let saveDebounce: Duration
 
     public init(directory: URL? = nil, saveDebounce: Duration = .milliseconds(400)) {
+        controlsLanguage = directory == nil
         let dir = directory ?? SettingsStore.defaultDirectory
         self.fileURL = dir.appendingPathComponent("settings.json")
         self.backupURL = dir.appendingPathComponent("settings.backup.json")
@@ -54,6 +59,7 @@ public final class SettingsStore {
         self.loadDiagnostic = diagnostic
         // `didSet` does not fire during initialisation, so the first paint would use
         // the shipped palette and only pick up the user's colours on their next edit.
+        if controlsLanguage { AppLanguage.current = loaded.general.language }
         SettingsStore.currentTheme = loaded.theme
     }
 
@@ -63,7 +69,7 @@ public final class SettingsStore {
     public nonisolated static var defaultDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        let dir = base.appendingPathComponent("AirStats", isDirectory: true)
+        let dir = base.appendingPathComponent("AirStats-cjbbb", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -89,7 +95,6 @@ public final class SettingsStore {
             case .general: s.general = GeneralSettings()
             case .menuBar: s.menuBar = MenuBarSettings()
             case .charts: s.charts = ChartSettings()
-            case .desktopWidget: s.desktopWidget = DesktopWidgetSettings()
             case .notifications: s.notifications = NotificationSettings()
             case .shortcuts: s.shortcuts = ShortcutSettings()
             case .theme: s.theme = ThemeSettings()
@@ -98,20 +103,19 @@ public final class SettingsStore {
     }
 
     public enum SettingsSection: String, Sendable, CaseIterable {
-        case general, menuBar, charts, desktopWidget, notifications, shortcuts, theme
+        case general, menuBar, charts, notifications, shortcuts, theme
 
         /// What this subtree is called in the window. Here rather than in the UI layer
         /// because the reset menu lists sections, not panes — one pane now edits more
         /// than one of these.
         public var label: String {
             switch self {
-            case .general: return "General"
-            case .menuBar: return "Menu Bar"
-            case .charts: return "Charts"
-            case .desktopWidget: return "Desktop Widget"
-            case .notifications: return "Notifications"
-            case .shortcuts: return "Shortcuts"
-            case .theme: return "Colors"
+            case .general: return tr("通用", "General")
+            case .menuBar: return tr("菜单栏", "Menu Bar")
+            case .charts: return tr("图表", "Charts")
+            case .notifications: return tr("通知", "Notifications")
+            case .shortcuts: return tr("快捷键", "Shortcuts")
+            case .theme: return tr("颜色", "Colors")
             }
         }
     }
@@ -190,13 +194,13 @@ public final class SettingsStore {
         } catch {
             if let backupData = try? Data(contentsOf: backup),
                let decoded = try? JSONDecoder().decode(Settings.self, from: backupData) {
-                return (sanitize(decoded), "Settings file was unreadable; restored the previous version.")
+                return (sanitize(decoded), tr("无法读取设置，已恢复上一版本。", "Settings file was unreadable; restored the previous version."))
             }
             // Preserve the unreadable file for the user rather than deleting it.
             let quarantine = url.deletingLastPathComponent()
                 .appendingPathComponent("settings.corrupt-\(Int(Date().timeIntervalSince1970)).json")
             try? FileManager.default.moveItem(at: url, to: quarantine)
-            return (Settings(), "Settings file was unreadable and has been reset. The old file was kept at \(quarantine.lastPathComponent).")
+            return (Settings(), tr("无法读取设置，已恢复默认值。原文件已保留为 \(quarantine.lastPathComponent)。", "Settings file was unreadable and has been reset. The old file was kept at \(quarantine.lastPathComponent)."))
         }
     }
 
@@ -208,12 +212,8 @@ public final class SettingsStore {
         if s.menuBar.items.isEmpty { s.menuBar.items = MenuBarSettings.defaultItems }
         // A user who disables every menu bar item still needs a way to open the app.
         if s.menuBar.enabledItems.isEmpty { s.menuBar.items[0].isEnabled = true }
-        if s.desktopWidget.modules.isEmpty { s.desktopWidget.modules = [.cpu, .memory, .network] }
-        s.general.updateInterval = min(max(s.general.updateInterval, 0.5), 60)
+        s.general.updateInterval = min(max(s.general.updateInterval, 1), 60)
         s.charts.historyDuration = min(max(s.charts.historyDuration, 30), 3600)
-        s.desktopWidget.opacity = min(max(s.desktopWidget.opacity, 0.2), 1)
-        s.desktopWidget.inactiveOpacity = min(max(s.desktopWidget.inactiveOpacity, 0.15), s.desktopWidget.opacity)
-        s.desktopWidget.width = min(max(s.desktopWidget.width, 160), 480)
         return s
     }
 

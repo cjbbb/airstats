@@ -50,20 +50,20 @@ public struct PanelInsight: Sendable, Equatable {
         }
 
         if let thermal = snapshot.thermal.value, thermal.pressure >= .serious {
-            let heat = thermal.cpuCelsius.map { " at \(formatter.temperature($0))" } ?? ""
-            return PanelInsight(kind: .thermal, text: "Running hot\(heat)" + busiestSuffix())
+            let heat = thermal.cpuCelsius.map { tr("，\(formatter.temperature($0))", " at \(formatter.temperature($0))") } ?? ""
+            return PanelInsight(kind: .thermal, text: tr("温度过高\(heat)", "Running hot\(heat)") + busiestSuffix())
         }
 
         if let memory = snapshot.memory.value, memory.memoryPressure >= .warning {
-            var text = "Memory pressure \(formatter.percent(memory.pressureFraction))"
+            var text = tr("内存压力 \(formatter.percent(memory.pressureFraction))", "Memory pressure \(formatter.percent(memory.pressureFraction))")
             if let biggest { text += ", \(biggest.name) \(formatter.memory(biggest.memoryBytes))" }
             return PanelInsight(kind: .memory, text: text)
         }
 
         if let power = snapshot.power.value, power.hasBattery, !power.isPluggedIn,
            let percentage = power.percentage, percentage <= batteryThreshold {
-            var text = "Battery \(formatter.percentValue(percentage))"
-            if let left = power.timeToEmpty, left > 0 { text += ", \(formatter.duration(left)) left" }
+            var text = tr("电量 \(formatter.percentValue(percentage))", "Battery \(formatter.percentValue(percentage))")
+            if let left = power.timeToEmpty, left > 0 { text += tr("，剩余 \(formatter.duration(left))", ", \(formatter.duration(left)) left") }
             return PanelInsight(kind: .battery, text: text)
         }
 
@@ -78,7 +78,7 @@ public struct PanelInsight: Sendable, Equatable {
         if let root = snapshot.disk.value?.rootVolume, root.totalBytes > 0,
            Double(root.availableBytes) / Double(root.totalBytes) < diskFreeThreshold {
             return PanelInsight(kind: .disk,
-                                text: "Disk almost full, \(formatter.storage(root.availableBytes)) free")
+                                text: tr("磁盘空间不足，剩余 \(formatter.storage(root.availableBytes))", "Disk almost full, \(formatter.storage(root.availableBytes)) free"))
         }
 
         return nil

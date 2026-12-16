@@ -155,27 +155,27 @@ public enum SeriesKey: String, Sendable, Equatable, Hashable, CaseIterable, Coda
     public var label: String {
         switch self {
         case .cpuTotal: return "CPU"
-        case .cpuUser: return "User"
-        case .cpuSystem: return "System"
-        case .cpuPerformance: return "P-Cores"
-        case .cpuEfficiency: return "E-Cores"
-        case .memoryUsed: return "Memory Used"
-        case .memoryPressure: return "Memory Pressure"
-        case .memorySwap: return "Swap"
+        case .cpuUser: return tr("用户", "User")
+        case .cpuSystem: return tr("系统", "System")
+        case .cpuPerformance: return tr("性能核", "P-Cores")
+        case .cpuEfficiency: return tr("能效核", "E-Cores")
+        case .memoryUsed: return tr("已用内存", "Memory Used")
+        case .memoryPressure: return tr("内存压力", "Memory Pressure")
+        case .memorySwap: return tr("交换空间", "Swap")
         case .gpuUtilization: return "GPU"
-        case .gpuVRAM: return "VRAM"
-        case .networkUpload: return "Upload"
-        case .networkDownload: return "Download"
-        case .diskRead: return "Read"
-        case .diskWrite: return "Write"
-        case .diskUsed: return "Disk Used"
-        case .batteryPercent: return "Battery"
-        case .batteryWatts: return "Battery Power"
-        case .systemWatts: return "System Power"
-        case .cpuTemperature: return "CPU Temp"
-        case .gpuTemperature: return "GPU Temp"
-        case .fanRPM: return "Fan"
-        case .batteryPlugged: return "On Power"
+        case .gpuVRAM: return tr("显存", "VRAM")
+        case .networkUpload: return tr("上传", "Upload")
+        case .networkDownload: return tr("下载", "Download")
+        case .diskRead: return tr("读取", "Read")
+        case .diskWrite: return tr("写入", "Write")
+        case .diskUsed: return tr("已用磁盘", "Disk Used")
+        case .batteryPercent: return tr("电池", "Battery")
+        case .batteryWatts: return tr("电池功率", "Battery Power")
+        case .systemWatts: return tr("系统功率", "System Power")
+        case .cpuTemperature: return tr("CPU 温度", "CPU Temp")
+        case .gpuTemperature: return tr("GPU 温度", "GPU Temp")
+        case .fanRPM: return tr("风扇", "Fan")
+        case .batteryPlugged: return tr("外接电源", "On Power")
         }
     }
 

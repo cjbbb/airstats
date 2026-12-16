@@ -138,7 +138,7 @@ public final class SamplingCore: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "com.airstat.sampling", qos: .utility)
     private var timer: DispatchSourceTimer?
-    private var baseInterval: TimeInterval = 2
+    private var baseInterval: TimeInterval = 1
     /// The wall-clock minute the process list was last read for a peak, and whether
     /// the read that names the process is still owed. See `wantsPeakWitness`.
     private var witnessedMinute: Int?
@@ -218,6 +218,7 @@ public final class SamplingCore: @unchecked Sendable {
     public func setActivity(_ newActivity: SamplingActivity) {
         queue.async { [self] in
             guard newActivity != activity else { return }
+            let wasOccluded = activity == .occluded
             let wasSuspended = !activity.isSampling
             activity = newActivity
             rescheduleTimerLocked()
@@ -230,8 +231,10 @@ public final class SamplingCore: @unchecked Sendable {
                 }
                 pendingWakeFlag = true
                 sampleLocked(force: true)
-            } else if newActivity > .menuBar {
-                // The panel or widget just opened: this is the one immediate sample
+            } else if wasOccluded && newActivity == .menuBar {
+                sampleLocked()
+            } else if newActivity == .panel {
+                // The panel just opened: this is the one immediate sample
                 // for that surface, so it ignores cadence. Only one: two back-to-back
                 // passes give the counter collectors a near-zero interval to divide by.
                 sampleLocked(force: true)
@@ -310,9 +313,9 @@ public final class SamplingCore: @unchecked Sendable {
 
         let interval = baseInterval * activity.cadenceMultiplier
         let t = DispatchSource.makeTimerSource(queue: queue)
-        // Generous leeway lets the kernel coalesce our wakeups with other timers.
-        // This is the difference between "Very Low" and "Low" energy impact.
-        let leeway = max(0.1, interval * 0.25)
+        // Keep visible timer jitter inside the 10% early-sample tolerance in tick().
+        // Otherwise a late fire followed by an on-time fire skips a whole reading.
+        let leeway = interval * (activity == .occluded ? 0.25 : 0.08)
         t.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(Int(leeway * 1000)))
         t.setEventHandler { [weak self] in self?.sampleLocked() }
         t.resume()
@@ -320,7 +323,7 @@ public final class SamplingCore: @unchecked Sendable {
     }
 
     private func applyLocked(_ configuration: Configuration) {
-        let clamped = min(max(configuration.baseInterval, 0.5), 60)
+        let clamped = min(max(configuration.baseInterval, 1), 60)
         let removed = enabledSources.subtracting(configuration.enabledSources)
         let sourcesChanged = configuration.enabledSources != enabledSources
         let intervalChanged = clamped != baseInterval

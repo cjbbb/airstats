@@ -23,7 +23,7 @@ struct NotificationsPane: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Notify me about these conditions",
+                Toggle(tr("满足以下条件时通知我", "Notify me about these conditions"),
                        isOn: settings.binding(\.notifications.isEnabled, onChange: askIfNeeded))
                 permissionNotice
             }
@@ -33,7 +33,7 @@ struct NotificationsPane: View {
                     ruleRows(rule)
                 }
             } header: {
-                Text("Rules")
+                Text(tr("规则", "Rules"))
             }
             .disabled(!isEnabled)
 
@@ -56,12 +56,12 @@ struct NotificationsPane: View {
             case .granted, .undetermined:
                 EmptyView()
             case .requesting:
-                SettingsFootnote("Waiting for your answer to the macOS permission prompt.")
+                SettingsFootnote(tr("请在 macOS 权限提示中选择是否允许通知。", "Waiting for your answer to the macOS permission prompt."))
             case .unavailable:
                 VStack(alignment: .leading, spacing: Design.Space.s) {
-                    SettingsCaution("macOS is not allowing AirStats to send notifications, "
-                                    + "so these rules cannot alert you.")
-                    Button("Open Notification Settings…") { openSystemNotificationSettings() }
+                    SettingsCaution(tr("macOS 尚未允许 AirStats 发送通知，", "macOS is not allowing AirStats to send notifications, ")
+                                    + tr("这些规则暂时无法提醒你。", "so these rules cannot alert you."))
+                    Button(tr("打开通知设置…", "Open Notification Settings…")) { openSystemNotificationSettings() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -73,7 +73,7 @@ struct NotificationsPane: View {
     /// the moment they said they want notifications.
     private func askIfNeeded(_ enabled: Bool) {
         guard enabled else { return }
-        authority?.request("AirStats alerts you when a metric crosses a threshold you set.")
+        authority?.request(tr("指标超过设定阈值时，AirStats 会发送通知。", "AirStats alerts you when a metric crosses a threshold you set."))
     }
 
     private func openSystemNotificationSettings() {
@@ -116,12 +116,12 @@ struct NotificationsPane: View {
 
         if rule.isEnabled, unavailable == nil {
             VStack(alignment: .leading, spacing: Design.Space.m) {
-                Picker("Only after it holds for", selection: sustainedBinding(rule)) {
+                Picker(tr("持续时间", "Only after it holds for"), selection: sustainedBinding(rule)) {
                     ForEach(Self.sustainedOptions, id: \.self) { seconds in
                         Text(SettingsLabels.duration(seconds)).tag(seconds)
                     }
                 }
-                Picker("Then stay quiet for", selection: cooldownBinding(rule)) {
+                Picker(tr("重复提醒间隔", "Then stay quiet for"), selection: cooldownBinding(rule)) {
                     ForEach(Self.cooldownOptions, id: \.self) { seconds in
                         Text(SettingsLabels.duration(seconds)).tag(seconds)
                     }
@@ -145,7 +145,7 @@ struct NotificationsPane: View {
             }
             .labelsHidden()
             .fixedSize()
-            .accessibilityLabel("\(rule.metric.label) level")
+            .accessibilityLabel(tr("\(rule.metric.label)等级", "\(rule.metric.label) level"))
         } else {
             HStack(spacing: Design.Space.xs) {
                 TextField("", value: thresholdBinding(rule), format: .number.precision(.fractionLength(0)))
@@ -153,7 +153,7 @@ struct NotificationsPane: View {
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 56)
-                    .accessibilityLabel("\(rule.metric.label) threshold in \(unitName(rule.metric))")
+                    .accessibilityLabel(tr("\(rule.metric.label)阈值（\(unitName(rule.metric))）", "\(rule.metric.label) threshold in \(unitName(rule.metric))"))
                 Stepper("", value: thresholdBinding(rule), in: range(for: rule.metric), step: 1)
                     .labelsHidden()
                     .accessibilityHidden(true)
@@ -168,21 +168,21 @@ struct NotificationsPane: View {
             ? (ThermalPressure(rawValue: Int(rule.threshold))?.label ?? "\(Int(rule.threshold))")
             : "\(Int(rule.threshold))\(rule.metric.unitSuffix)"
         let sustained = rule.sustainedFor <= 0
-            ? "as soon as it happens"
-            : "after \(SettingsLabels.duration(rule.sustainedFor)) of it holding"
-        return "Notifies \(sustained), then not again for \(SettingsLabels.duration(rule.cooldown)). Threshold: \(value). Needs the \(rule.metric.requiredSource.label) collector, which this rule keeps running."
+            ? tr("立即", "as soon as it happens")
+            : tr("持续 \(SettingsLabels.duration(rule.sustainedFor)) 后", "after \(SettingsLabels.duration(rule.sustainedFor)) of it holding")
+        return tr("\(sustained)通知，\(SettingsLabels.duration(rule.cooldown))内不再提醒。阈值为 \(value)。此规则会持续采集\(rule.metric.requiredSource.label)数据。", "Notifies \(sustained), then not again for \(SettingsLabels.duration(rule.cooldown)). Threshold: \(value). Needs the \(rule.metric.requiredSource.label) collector, which this rule keeps running.")
     }
 
     private func accessibilityValue(_ rule: ThresholdRule) -> String {
-        rule.isEnabled ? "On, threshold \(Int(rule.threshold)) \(unitName(rule.metric))" : "Off"
+        rule.isEnabled ? tr("已开启，阈值 \(Int(rule.threshold)) \(unitName(rule.metric))", "On, threshold \(Int(rule.threshold)) \(unitName(rule.metric))") : tr("已关闭", "Off")
     }
 
     private func unitName(_ metric: ThresholdMetric) -> String {
         switch metric {
-        case .cpuUsage, .memoryPressure, .batteryLow, .batteryFull: return "percent"
-        case .diskFree: return "gigabytes"
-        case .cpuTemperature: return "degrees"
-        case .thermalPressure: return "level"
+        case .cpuUsage, .memoryPressure, .batteryLow, .batteryFull: return tr("百分比", "percent")
+        case .diskFree: return tr("GB", "gigabytes")
+        case .cpuTemperature: return tr("度", "degrees")
+        case .thermalPressure: return tr("等级", "level")
         }
     }
 

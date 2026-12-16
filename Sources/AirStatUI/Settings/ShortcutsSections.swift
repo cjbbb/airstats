@@ -32,7 +32,7 @@ struct ShortcutsFormSections: View {
                         SettingsCaution(conflict)
                     }
                 } header: {
-                    Text("Conflicts")
+                    Text(tr("快捷键冲突", "Conflicts"))
                 }
             }
         }
@@ -49,8 +49,8 @@ struct ShortcutsFormSections: View {
         }
         return byCombination.compactMap { combination, actions in
             guard actions.count > 1 else { return nil }
-            let names = actions.map(\.label).joined(separator: " and ")
-            return "\(combination.display) is assigned to \(names)."
+            let names = actions.map(\.label).joined(separator: tr(" 和 ", " and "))
+            return tr("\(combination.display) 已分配给\(names)。", "\(combination.display) is assigned to \(names).")
         }
         .sorted()
     }

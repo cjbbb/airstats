@@ -42,9 +42,6 @@ public struct ModuleHistory: Equatable, Sendable {
 /// value go into the footer beside the window statistics, and only a hairline and a
 /// point marker stay on the plot, so nothing covers the data it is describing.
 ///
-/// Monochrome by the panel's own policy, so the tints are the caller's: the panel
-/// passes its label colours, the desktop widget passes the metric's.
-///
 /// Drawn in as few layers as the picture allows. Every `PlotShape` is a Core
 /// Animation layer with its own 2x backing store, and four open charts of seven
 /// layers each were most of what the panel cost while open. At rest a chart is the
@@ -97,7 +94,7 @@ public struct HistoryChart: View {
                 .padding(.top, Design.Space.xxs)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(module.key.label) history")
+        .accessibilityLabel(tr("\(module.key.label)历史记录", "\(module.key.label) history"))
         .accessibilityValue(summary(window))
     }
 
@@ -256,7 +253,7 @@ public struct HistoryChart: View {
         .overlay(alignment: .bottomLeading) { floorLabel(window) }
         .overlay {
             if window.isEmpty {
-                SwiftUI.Text(window.range == .day ? "Collecting the day…" : "Collecting samples…")
+                SwiftUI.Text(window.range == .day ? tr("正在采集今日数据…", "Collecting the day…") : tr("正在采集样本…", "Collecting samples…"))
                     .font(Design.Text.micro)
                     .foregroundStyle(Design.Palette.tertiaryText)
                     .accessibilityHidden(true)
@@ -438,32 +435,32 @@ public struct HistoryChart: View {
         if let scrub {
             lead.append(scrubReadout(scrub, in: window))
         } else if window.range == .day, window.collectedSpan < window.span - 3_600 {
-            lead.append("since \(HistoryAxis.clock(window.end.addingTimeInterval(-window.collectedSpan)))")
+            lead.append(tr("\(HistoryAxis.clock(window.end.addingTimeInterval(-window.collectedSpan))) 起", "since \(HistoryAxis.clock(window.end.addingTimeInterval(-window.collectedSpan)))"))
         }
         let prefix = lead.isEmpty ? "" : lead.joined() + separator
         guard window.supportsTrend else {
             // Too few points for a trend: the peak alone on a derived scale, since it
             // is what says how tall the plot is, and otherwise just the lead.
             guard window.scale.isDerived else { return [lead.joined()] }
-            let peak = "peak \(window.string(window.scale.peak, using: formatter))"
+            let peak = tr("峰值 \(window.string(window.scale.peak, using: formatter))", "peak \(window.string(window.scale.peak, using: formatter))")
             return [prefix + peak, lead.joined()]
         }
         let primary = window.primary
-        let average = "avg \(window.string(primary.average, using: formatter))"
-        let maximum = "max \(window.string(primary.maximum, using: formatter))"
+        let average = tr("平均 \(window.string(primary.average, using: formatter))", "avg \(window.string(primary.average, using: formatter))")
+        let maximum = tr("最高 \(window.string(primary.maximum, using: formatter))", "max \(window.string(primary.maximum, using: formatter))")
         let explained = primary.peakNote.map { "\(maximum) \($0)" } ?? maximum
         var tiers: [String]
         if let secondary = window.secondary {
-            let other = "\(module.secondaryGlyph) avg \(window.string(secondary.average, using: formatter))"
-                + "  max \(window.string(secondary.maximum, using: formatter))"
-            let otherMax = "\(module.secondaryGlyph) max \(window.string(secondary.maximum, using: formatter))"
+            let other = tr("\(module.secondaryGlyph) 平均 \(window.string(secondary.average, using: formatter))", "\(module.secondaryGlyph) avg \(window.string(secondary.average, using: formatter))")
+                + tr("  最高 \(window.string(secondary.maximum, using: formatter))", "  max \(window.string(secondary.maximum, using: formatter))")
+            let otherMax = tr("\(module.secondaryGlyph) 最高 \(window.string(secondary.maximum, using: formatter))", "\(module.secondaryGlyph) max \(window.string(secondary.maximum, using: formatter))")
             tiers = [
                 "\(prefix)\(module.glyph) \(average)  \(maximum)   \(other)",
                 "\(prefix)\(module.glyph) \(maximum)   \(otherMax)",
                 "\(prefix)\(maximum)",
             ]
         } else {
-            let minimum = "min \(window.string(primary.minimum, using: formatter))"
+            let minimum = tr("最低 \(window.string(primary.minimum, using: formatter))", "min \(window.string(primary.minimum, using: formatter))")
             tiers = [
                 "\(prefix)\(minimum)  \(average)  \(explained)",
                 "\(prefix)\(average)  \(explained)",
@@ -479,7 +476,7 @@ public struct HistoryChart: View {
     private func scrubReadout(_ scrub: Scrub, in window: Window) -> String {
         var parts = [window.timeLabel(at: scrub.fraction)]
         guard let column = scrub.column else {
-            parts.append("no samples")
+            parts.append(tr("暂无样本", "no samples"))
             return parts.joined(separator: "  ")
         }
         if window.secondary != nil {
@@ -491,27 +488,27 @@ public struct HistoryChart: View {
             parts.append(window.string(column.mean, using: formatter))
         }
         if window.shade != nil, let shade = scrub.shade {
-            parts.append(shade.mean >= Self.shadeThreshold ? "on power" : "on battery")
+            parts.append(shade.mean >= Self.shadeThreshold ? tr("外接电源", "on power") : tr("电池供电", "on battery"))
         }
         if let note = column.note { parts.append(note) }
         return parts.joined(separator: "  ")
     }
 
     private func summary(_ window: Window) -> String {
-        let over = window.range == .day ? "the last 24 hours" : ChartCaption.window(window.span)
-        guard !window.isEmpty else { return "No history yet over \(over)." }
+        let over = window.range == .day ? tr("过去 24 小时", "the last 24 hours") : ChartCaption.window(window.span)
+        guard !window.isEmpty else { return tr("\(over) 暂无历史记录。", "No history yet over \(over).") }
         func sentence(_ label: String, _ track: Track) -> String {
             var text = label
-            if let last = track.last { text += ": now \(window.string(last, using: formatter))" }
+            if let last = track.last { text += tr("，当前 \(window.string(last, using: formatter))", ": now \(window.string(last, using: formatter))") }
             if track.supportsTrend {
-                text += ", average \(window.string(track.average, using: formatter))"
-                text += ", range \(window.string(track.minimum, using: formatter))"
-                text += " to \(window.string(track.maximum, using: formatter))"
+                text += tr("，平均 \(window.string(track.average, using: formatter))", ", average \(window.string(track.average, using: formatter))")
+                text += tr("，范围 \(window.string(track.minimum, using: formatter))", ", range \(window.string(track.minimum, using: formatter))")
+                text += tr(" 至 \(window.string(track.maximum, using: formatter))", " to \(window.string(track.maximum, using: formatter))")
             }
-            if let note = track.peakNote { text += ", highest while \(note) led" }
+            if let note = track.peakNote { text += tr("，峰值时 \(note) 占用最高", ", highest while \(note) led") }
             return text
         }
-        var text = sentence("\(module.key.label) over \(over)", window.primary)
+        var text = sentence(tr("\(over)的\(module.key.label)", "\(module.key.label) over \(over)"), window.primary)
         if let secondary = module.secondary, let track = window.secondary {
             text += ". " + sentence(secondary.label, track)
         }
@@ -526,8 +523,8 @@ struct HistoryRangePicker: View {
 
     var body: some View {
         QuietSegmentedControl(selection: $range,
-                              options: [(.recent, recentLabel), (.day, "24h")],
-                              accessibilityLabel: "Range")
+                              options: [(.recent, recentLabel), (.day, tr("24小时", "24h"))],
+                              accessibilityLabel: tr("范围", "Range"))
     }
 }
 
@@ -649,86 +646,6 @@ struct ShadeLayer: View {
     var body: some View {
         PlotShape(plot.spanPath { $0.mean >= HistoryChart.shadeThreshold })
             .fill(Design.Palette.primaryText.opacity(Design.Chart.gridOpacity * 0.75))
-    }
-}
-
-/// The last 24 hours as a shape and nothing else: no axis, no footer, no scrub.
-///
-/// For the desktop widget, which is looked past rather than at, and which ignores
-/// the pointer when it is click-through. It answers "was it busy today" at a glance
-/// and leaves the reading to the panel.
-public struct HistorySilhouette: View {
-    private let module: ModuleHistory
-    private let minutes: MinuteSeries
-    private let secondary: MinuteSeries?
-    private let shade: MinuteSeries?
-    private let tint: Color
-    private let style: ChartStyle
-    private let height: CGFloat
-
-    @Environment(\.metricFormatter) private var formatter
-
-    public init(_ module: ModuleHistory, day: MinuteHistory, tint: Color, style: ChartStyle,
-                height: CGFloat) {
-        self.module = module
-        self.minutes = day.series(module.key)
-        self.secondary = module.secondary.map { day.series($0) }
-        self.shade = module.shading.map { day.series($0) }
-        self.tint = tint
-        self.style = style
-        self.height = height
-    }
-
-    public var isEmpty: Bool { minutes.isEmpty }
-
-    public var body: some View {
-        GeometryReader { proxy in
-            let rect = ChartLayout.plotRect(in: proxy.size)
-            if rect.width > 1, rect.height > 1 {
-                // The baseline is the axis, drawn whether or not the day has filled:
-                // without it a first minute of data is a dot floating in blank space,
-                // and the blank has no frame to read as "the rest of the day". The
-                // panel gets the same frame from its gridlines and time labels.
-                EmptyBaseline(rect: rect)
-                if !minutes.isEmpty {
-                    let scale = self.scale
-                    if let shade {
-                        let plot = BandPlot(rect: rect, scale: scale, minutes: shade)
-                        if plot.straddles(HistoryChart.shadeThreshold) {
-                            ShadeLayer(plot: plot)
-                        }
-                    }
-
-                    if let secondary {
-                        SecondaryLayer(plot: BandPlot(rect: rect, scale: scale, minutes: secondary),
-                                       tint: tint)
-                    }
-                    BandLayer(plot: BandPlot(rect: rect, scale: scale, minutes: minutes),
-                              lineTint: tint,
-                              bandTint: tint.opacity(Design.Chart.fillOpacity * 1.5),
-                              style: style, levelsWhenSparse: false)
-                }
-            }
-        }
-        .frame(height: height)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(minutes.key.label), last 24 hours")
-        .accessibilityValue(summary)
-    }
-
-    private var scale: ChartScale {
-        ChartScale.resolve(peak: Swift.max(minutes.maximum, secondary?.maximum ?? 0),
-                           domain: module.domain,
-                           naturalUpperBound: module.key.naturalUpperBound,
-                           adaptive: ChartSettings.usesAdaptiveScale)
-    }
-
-    private var summary: String {
-        guard !minutes.isEmpty else { return "No history yet." }
-        let format = ChartValueFormat.standard(for: minutes.key)
-        return "average \(format.string(minutes.average, using: formatter)), range "
-            + "\(format.string(minutes.minimum, using: formatter)) to "
-            + "\(format.string(minutes.maximum, using: formatter))."
     }
 }
 

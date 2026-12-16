@@ -43,6 +43,23 @@ public struct MenuBarItemRender: Equatable, Sendable {
     /// status item redraws only when this model changes: a view that read the palette
     /// itself would keep drawing yesterday's colour until some *other* field moved.
     public var tint: ThemeColor?
+    public enum LoadColor: Equatable, Sendable {
+        case green, yellow, red
+
+        static func memory(_ pressure: MemoryPressureLevel) -> Self {
+            switch pressure {
+            case .normal: return .green
+            case .warning: return .yellow
+            case .critical: return .red
+            }
+        }
+
+        static func utilization(_ fraction: Double) -> Self {
+            let percent = (fraction * 100).rounded()
+            return percent >= 85 ? .red : percent >= 60 ? .yellow : .green
+        }
+    }
+    public var loadColor: LoadColor?
     /// Short caption such as "CPU", drawn beside the readout. Only ever set for the
     /// styles that draw no number of their own, and only when the user asks for it.
     public var caption: String?
@@ -168,7 +185,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
 
         var rendered: [MenuBarItemRender] = []
         rendered.reserveCapacity(settings.menuBar.items.count)
-        for config in settings.menuBar.enabledItems {
+        for config in settings.menuBar.items where config.isEnabled {
             rendered.append(MenuBarRenderModel.render(config: config,
                                                       snapshot: snapshot,
                                                       history: history,
@@ -202,7 +219,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
         var unavailable = true
         // Named, not a bare "unavailable": VoiceOver reads the whole item as one string,
         // and three anonymous "unavailable"s in a row say nothing about what is missing.
-        var accessibilityValue = "\(metric.label) unavailable"
+        var accessibilityValue = tr("\(metric.label)不可用", "\(metric.label) unavailable")
         // Set only by the two-number metrics; its presence is what makes the readout
         // stack rather than run on.
         var secondary: MenuBarLine?
@@ -211,6 +228,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
         var battery: BatteryState?
         // Set only by the fraction metrics, whose bar style draws the value as a fill.
         var level: Double?
+        var loadColor: MenuBarItemRender.LoadColor?
 
         switch metric {
         case .cpuUsage:
@@ -219,6 +237,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 valueText = formatter.percent(busy)
                 unavailable = false
                 level = busy
+                loadColor = .utilization(busy)
                 accessibilityValue = "CPU \(valueText)"
             }
             seriesKey = .cpuTotal
@@ -227,7 +246,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             if let temp = snapshot.thermal.value?.cpuCelsius {
                 valueText = formatter.temperature(temp)
                 unavailable = false
-                accessibilityValue = "CPU temperature \(valueText)"
+                accessibilityValue = tr("CPU 温度 \(valueText)", "CPU temperature \(valueText)")
             }
             seriesKey = .cpuTemperature
 
@@ -240,7 +259,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 valueText = formatter.percent(mem.usedFraction)
                 unavailable = false
                 level = mem.usedFraction
-                accessibilityValue = "Memory \(valueText)"
+                loadColor = .memory(mem.memoryPressure)
+                accessibilityValue = tr("内存 \(valueText)，压力\(mem.memoryPressure.label)", "Memory \(valueText), pressure \(mem.memoryPressure.label)")
             }
             seriesKey = .memoryUsed
 
@@ -249,7 +269,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 valueText = formatter.percent(mem.pressureFraction)
                 unavailable = false
                 level = mem.pressureFraction
-                accessibilityValue = "Memory pressure \(valueText)"
+                loadColor = .memory(mem.memoryPressure)
+                accessibilityValue = tr("内存压力\(mem.memoryPressure.label)，\(valueText)", "Memory pressure \(mem.memoryPressure.label), \(valueText)")
             }
             seriesKey = .memoryPressure
 
@@ -258,6 +279,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 valueText = formatter.percent(util)
                 unavailable = false
                 level = util
+                loadColor = .utilization(util)
                 accessibilityValue = "GPU \(valueText)"
             }
             seriesKey = .gpuUtilization
@@ -277,8 +299,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 valueText = formatter.networkRate(net.downloadBytesPerSecond, compact: true)
                 uploadText = formatter.networkRate(net.uploadBytesPerSecond, compact: true)
                 unavailable = false
-                accessibilityValue = "Network down \(formatter.networkRate(net.downloadBytesPerSecond)), "
-                    + "up \(formatter.networkRate(net.uploadBytesPerSecond))"
+                accessibilityValue = tr("网络下载 \(formatter.networkRate(net.downloadBytesPerSecond))，", "Network down \(formatter.networkRate(net.downloadBytesPerSecond)), ")
+                    + tr("上传 \(formatter.networkRate(net.uploadBytesPerSecond))", "up \(formatter.networkRate(net.uploadBytesPerSecond))")
                 let online = net.connectionType != .none
                 networkStatus = .init(
                     isOnline: online,
@@ -286,7 +308,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                                                           history, .networkDownload),
                     isSending: online && recentlyActive(net.uploadBytesPerSecond,
                                                         history, .networkUpload))
-                if !online { accessibilityValue = "Network offline" }
+                if !online { accessibilityValue = tr("网络离线", "Network offline") }
             }
             // Down and up share one scale so the two stacked graphs are comparable;
             // normalising each to its own peak would make a trickle of upload look
@@ -309,7 +331,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             if let net = snapshot.network.value {
                 valueText = formatter.networkRate(net.uploadBytesPerSecond)
                 unavailable = false
-                accessibilityValue = "Network upload \(valueText)"
+                accessibilityValue = tr("网络上传 \(valueText)", "Network upload \(valueText)")
             }
             seriesKey = .networkUpload
 
@@ -317,7 +339,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             if let net = snapshot.network.value {
                 valueText = formatter.networkRate(net.downloadBytesPerSecond)
                 unavailable = false
-                accessibilityValue = "Network download \(valueText)"
+                accessibilityValue = tr("网络下载 \(valueText)", "Network download \(valueText)")
             }
             seriesKey = .networkDownload
 
@@ -328,8 +350,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 valueText = formatter.diskRate(disk.readBytesPerSecond, compact: true)
                 writeText = formatter.diskRate(disk.writeBytesPerSecond, compact: true)
                 unavailable = false
-                accessibilityValue = "Disk read \(formatter.diskRate(disk.readBytesPerSecond)), "
-                    + "write \(formatter.diskRate(disk.writeBytesPerSecond))"
+                accessibilityValue = tr("磁盘读取 \(formatter.diskRate(disk.readBytesPerSecond))，", "Disk read \(formatter.diskRate(disk.readBytesPerSecond)), ")
+                    + tr("写入 \(formatter.diskRate(disk.writeBytesPerSecond))", "write \(formatter.diskRate(disk.writeBytesPerSecond))")
             }
             let pair = drawsSeries ? jointlyNormalized(history, .diskRead, .diskWrite) : ([], [])
             secondary = MenuBarLine(glyph: "W", valueText: writeText,
@@ -345,7 +367,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             if let root = snapshot.disk.value?.rootVolume {
                 valueText = formatter.storage(root.availableBytes)
                 unavailable = false
-                accessibilityValue = "Disk free \(valueText)"
+                accessibilityValue = tr("磁盘可用空间 \(valueText)", "Disk free \(valueText)")
             }
 
         case .diskUsage:
@@ -353,7 +375,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 valueText = formatter.percent(root.usedFraction)
                 unavailable = false
                 level = root.usedFraction
-                accessibilityValue = "Disk usage \(valueText)"
+                accessibilityValue = tr("磁盘使用率 \(valueText)", "Disk usage \(valueText)")
             }
             seriesKey = .diskUsed
 
@@ -371,11 +393,11 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 // The indicator style takes the digits off the screen, so this is the
                 // only place the exact charge is still stated. It says everything the
                 // shape says: the number, that power is going in, that it is low.
-                accessibilityValue = "Battery \(valueText)"
+                accessibilityValue = tr("电量 \(valueText)", "Battery \(valueText)")
                 if power.isCharging {
-                    accessibilityValue += ", charging"
+                    accessibilityValue += tr("，充电中", ", charging")
                 } else if isLow {
-                    accessibilityValue += ", low"
+                    accessibilityValue += tr("，电量低", ", low")
                 }
             }
             seriesKey = .batteryPercent
@@ -386,7 +408,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
                 if let remaining {
                     valueText = formatter.duration(remaining)
                     unavailable = false
-                    accessibilityValue = "Battery time \(valueText)"
+                    accessibilityValue = tr("电池剩余时间 \(valueText)", "Battery time \(valueText)")
                 }
             }
 
@@ -394,7 +416,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             if let watts = snapshot.power.value?.systemWatts {
                 valueText = formatter.watts(watts)
                 unavailable = false
-                accessibilityValue = "System power \(valueText)"
+                accessibilityValue = tr("系统功率 \(valueText)", "System power \(valueText)")
             }
             seriesKey = .systemWatts
 
@@ -402,7 +424,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             if let fan = snapshot.thermal.value?.fans.first {
                 valueText = formatter.rpm(fan.currentRPM)
                 unavailable = false
-                accessibilityValue = "Fan \(valueText)"
+                accessibilityValue = tr("风扇 \(valueText)", "Fan \(valueText)")
             }
             seriesKey = .fanRPM
 
@@ -410,18 +432,20 @@ public struct MenuBarRenderModel: Equatable, Sendable {
             if let system = snapshot.system.value {
                 valueText = formatter.compactUptime(system.uptime)
                 unavailable = false
-                accessibilityValue = "Uptime \(valueText)"
+                accessibilityValue = tr("运行时间 \(valueText)", "Uptime \(valueText)")
             }
         }
 
         let series = drawsSeries ? seriesKey.map { normalizedSeries(history, key: $0) } ?? [] : []
-        return finish(config: config, caption: caption(for: config),
+        var item = finish(config: config, caption: caption(for: config),
                       primary: MenuBarLine(valueText: valueText, widestText: widest,
                                            series: series),
                       secondary: nil,
                       unavailable: unavailable, accessibility: accessibilityValue,
                       settings: settings, battery: battery,
                       level: config.style == .bar ? level.map(wholePercent) : nil)
+        if settings.menuBar.usesLoadColors { item.loadColor = loadColor }
+        return item
     }
 
     /// A fraction clamped to 0...1 and rounded to the percent. Finer than either the
@@ -453,10 +477,6 @@ public struct MenuBarRenderModel: Equatable, Sendable {
         MenuBarItemRender(
             id: config.id,
             style: config.style,
-            // Only a colour the user actually picked. The shipped metric colours stay
-            // out of the menu bar: it is a monochrome surface that Apple's own extras
-            // never colour, and a CPU readout that is blue because blue is what CPU
-            // charts happen to be is noise the user never asked for.
             tint: settings.theme.color(for: config.metric.requiredSource),
             caption: caption,
             primary: primary,
@@ -490,7 +510,7 @@ public struct MenuBarRenderModel: Equatable, Sendable {
     /// 22-point item has room for, so "PRESS" does not fit.
     public static func sideCaptionText(for metric: MenuBarMetric) -> String? {
         switch metric {
-        case .memoryPressure: return "PRS"
+        case .memoryPressure: return tr("压力", "PRS")
         default: return captionText(for: metric)
         }
     }
@@ -500,22 +520,22 @@ public struct MenuBarRenderModel: Equatable, Sendable {
     public static func captionText(for metric: MenuBarMetric) -> String? {
         switch metric {
         case .cpuUsage: return "CPU"
-        case .cpuTemperature: return "TEMP"
-        case .cpuFrequency: return "FREQ"
-        case .memoryUsage: return "MEM"
-        case .memoryPressure: return "PRESS"
+        case .cpuTemperature: return tr("温度", "TEMP")
+        case .cpuFrequency: return tr("频率", "FREQ")
+        case .memoryUsage: return tr("内存", "MEM")
+        case .memoryPressure: return tr("压力", "PRESS")
         case .gpuUsage: return "GPU"
         case .networkThroughput: return nil
-        case .networkUpload: return "NET ↑"
-        case .networkDownload: return "NET ↓"
+        case .networkUpload: return tr("上传", "NET ↑")
+        case .networkDownload: return tr("下载", "NET ↓")
         case .diskActivity: return nil
-        case .diskFree: return "FREE"
-        case .diskUsage: return "DSK"
-        case .battery: return "BATT"
-        case .batteryTime: return "LEFT"
-        case .systemPower: return "PWR"
-        case .fanSpeed: return "FAN"
-        case .uptime: return "UP"
+        case .diskFree: return tr("可用", "FREE")
+        case .diskUsage: return tr("磁盘", "DSK")
+        case .battery: return tr("电池", "BATT")
+        case .batteryTime: return tr("剩余", "LEFT")
+        case .systemPower: return tr("功率", "PWR")
+        case .fanSpeed: return tr("风扇", "FAN")
+        case .uptime: return tr("运行", "UP")
         }
     }
 

@@ -88,7 +88,7 @@ public final class ThresholdMonitor {
         // Asked here, the first time the user actually switches notifications on, and
         // never at launch. A menu bar utility that demands permission on first run is
         // asking for something the user has not opted into yet.
-        guard authority.request("threshold alerts") else { return }
+        guard authority.request(tr("阈值提醒", "threshold alerts")) else { return }
 
         // A rule for a metric this Mac cannot measure could never fire honestly, and
         // the pane already tells the user so.

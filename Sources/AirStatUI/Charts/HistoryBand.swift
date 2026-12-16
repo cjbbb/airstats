@@ -12,10 +12,10 @@ public enum HistoryRange: Equatable, Sendable, CaseIterable {
 
     /// "5m", "1h", "24h": short enough for a two segment control in a chart footer.
     public static func label(forSpan span: TimeInterval) -> String {
-        if span < 60 { return "\(Int(span.rounded()))s" }
-        if span < 3_600 { return "\(Int((span / 60).rounded()))m" }
+        if span < 60 { return tr("\(Int(span.rounded()))秒", "\(Int(span.rounded()))s") }
+        if span < 3_600 { return tr("\(Int((span / 60).rounded()))分", "\(Int((span / 60).rounded()))m") }
         let hours = span / 3_600
-        return hours == hours.rounded() ? "\(Int(hours))h" : String(format: "%.1fh", hours)
+        return hours == hours.rounded() ? tr("\(Int(hours))时", "\(Int(hours))h") : String(format: tr("%.1f时", "%.1fh"), hours)
     }
 }
 
@@ -375,7 +375,7 @@ enum HistoryAxis {
     /// and thirds of the shipped spans are all whole seconds.
     static func labels(span: TimeInterval, end: Date) -> [String] {
         marks.map { mark in
-            if mark >= 1 { return "now" }
+            if mark >= 1 { return tr("现在", "now") }
             if span >= 7_200 {
                 return clock(end.addingTimeInterval(-span * (1 - mark)))
             }
@@ -390,12 +390,12 @@ enum HistoryAxis {
     /// "-5m", "-3:20", "-40s": how long before now a point on the axis is.
     static func relative(_ offset: TimeInterval) -> String {
         let seconds = Int((-offset).rounded())
-        guard seconds > 0 else { return "now" }
-        if seconds < 60 { return "-\(seconds)s" }
+        guard seconds > 0 else { return tr("现在", "now") }
+        if seconds < 60 { return tr("-\(seconds)秒", "-\(seconds)s") }
         let minutes = seconds / 60
         let rest = seconds % 60
         if rest == 0 {
-            return minutes % 60 == 0 ? "-\(minutes / 60)h" : "-\(minutes)m"
+            return minutes % 60 == 0 ? tr("-\(minutes / 60)时", "-\(minutes / 60)h") : tr("-\(minutes)分", "-\(minutes)m")
         }
         return String(format: "-%d:%02d", minutes, rest)
     }

@@ -13,12 +13,9 @@ final class AppCoordinator {
 
     private let statusItem: StatusItemController
     private let panel: PanelController
-    private let desktopWidget: DesktopWidgetController
     private let settingsWindow: SettingsWindowController
     private let thresholdMonitor: ThresholdMonitor
     private let hotKeys: GlobalHotKeyCenter
-    private let updater: SoftwareUpdater
-    private let updateAnnouncer: UpdateAnnouncer
 
     private var observers: [any NSObjectProtocol] = []
     /// Where the panel is currently hung. Kept here because with one status item per
@@ -29,18 +26,14 @@ final class AppCoordinator {
     init() {
         let store = SettingsStore()
         let engine = MetricsEngine(settingsStore: store)
-        let updater = SoftwareUpdater()
         let authority = NotificationAuthority()
         self.settingsStore = store
         self.engine = engine
-        self.updater = updater
         self.statusItem = StatusItemController(engine: engine, settings: store)
-        self.panel = PanelController(engine: engine, settings: store, updates: updater)
-        self.desktopWidget = DesktopWidgetController(engine: engine, settings: store)
+        self.panel = PanelController(engine: engine, settings: store)
         self.settingsWindow = SettingsWindowController(engine: engine, settings: store,
-                                                      updater: updater, authority: authority)
+                                                      authority: authority)
         self.thresholdMonitor = ThresholdMonitor(engine: engine, settings: store, authority: authority)
-        self.updateAnnouncer = UpdateAnnouncer(updates: updater, authority: authority)
         self.hotKeys = GlobalHotKeyCenter(settings: store)
     }
 
@@ -59,13 +52,6 @@ final class AppCoordinator {
         panel.onRequestSettings = { [weak self] in self?.showSettings() }
         panel.onRequestQuit = { NSApp.terminate(nil) }
 
-        desktopWidget.onVisibilityChange = { [weak self] visible in
-            self?.engine.setDesktopWidgetVisible(visible)
-        }
-        // With the menu bar item hidden, the widget's context menu is the only visible
-        // way back into Settings.
-        desktopWidget.onRequestSettings = { [weak self] in self?.showSettings() }
-
         // A hot key must do exactly what the equivalent menu item does, including
         // leaving the frontmost app alone: the panel is worth having precisely because
         // it can be summoned over another app without interrupting it.
@@ -73,7 +59,6 @@ final class AppCoordinator {
             guard let self else { return }
             switch action {
             case .togglePanel: self.togglePanel()
-            case .toggleDesktopWidget: self.toggleDesktopWidget()
             case .toggleMenuBarItem: self.toggleMenuBarItem()
             case .openSettings: self.showSettings()
             }
@@ -83,11 +68,6 @@ final class AppCoordinator {
         engine.start()
         thresholdMonitor.start()
         hotKeys.start()
-        // Sparkle schedules its own checks from here, once a week, and shows its window
-        // only when it finds something.
-        updater.start()
-        updateAnnouncer.start()
-        desktopWidget.syncWithSettings()
 
         registerSystemObservers()
         // The system follows the stored preference, and then the preference follows the
@@ -107,12 +87,10 @@ final class AppCoordinator {
             NotificationCenter.default.removeObserver(observer)
         }
         observers.removeAll()
-        updateAnnouncer.stop()
         hotKeys.stop()
         thresholdMonitor.stop()
         engine.stop()
         statusItem.remove()
-        desktopWidget.hide()
         settingsStore.flush()
     }
 
@@ -147,11 +125,6 @@ final class AppCoordinator {
         settingsWindow.show()
     }
 
-    private func toggleDesktopWidget() {
-        settingsStore.update { $0.desktopWidget.isEnabled.toggle() }
-        desktopWidget.syncWithSettings()
-    }
-
     /// The panel hangs from the item, so it goes with it.
     private func toggleMenuBarItem() {
         if panel.isVisible {
@@ -163,20 +136,15 @@ final class AppCoordinator {
 
     private func showContextMenu() {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Settings…", action: #selector(menuShowSettings), keyEquivalent: ",")
+        menu.addItem(withTitle: tr("设置…", "Settings…"), action: #selector(menuShowSettings), keyEquivalent: ",")
             .target = self
-        let desktopWidgetItem = menu.addItem(withTitle: "Show Desktop Widget",
-                                       action: #selector(menuToggleDesktopWidget), keyEquivalent: "")
-        desktopWidgetItem.target = self
-        desktopWidgetItem.state = settingsStore.settings.desktopWidget.isEnabled ? .on : .off
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit AirStats", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: tr("退出 AirStats", "Quit AirStats"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.presentMenu(menu)
     }
 
     @objc private func menuShowSettings() { showSettings() }
 
-    @objc private func menuToggleDesktopWidget() { toggleDesktopWidget() }
 
     // MARK: System observers
 
@@ -227,7 +195,6 @@ final class AppCoordinator {
             object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.desktopWidget.screenConfigurationChanged()
                     if self.panel.isVisible {
                         self.panelAnchor = self.statusItem.anchorRect
                         self.panel.reanchor(to: self.panelAnchor,

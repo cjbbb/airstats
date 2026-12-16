@@ -206,7 +206,7 @@ public struct MetricFormatter: Sendable {
         let hours = total / 3600
         let minutes = (total % 3600) / 60
         if hours > 0 { return "\(hours):\(String(format: "%02d", minutes))" }
-        return "\(minutes)m"
+        return tr("\(minutes)分", "\(minutes)m")
     }
 
     /// Uptime, in the "12d 4h" register Apple uses in About This Mac.
@@ -215,9 +215,9 @@ public struct MetricFormatter: Sendable {
         let days = total / 86400
         let hours = (total % 86400) / 3600
         let minutes = (total % 3600) / 60
-        if days > 0 { return "\(days)d \(hours)h" }
-        if hours > 0 { return "\(hours)h \(minutes)m" }
-        return "\(minutes)m"
+        if days > 0 { return tr("\(days)天 \(hours)时", "\(days)d \(hours)h") }
+        if hours > 0 { return tr("\(hours)时 \(minutes)分", "\(hours)h \(minutes)m") }
+        return tr("\(minutes)分", "\(minutes)m")
     }
 
     public func compactUptime(_ seconds: TimeInterval) -> String {
@@ -225,9 +225,9 @@ public struct MetricFormatter: Sendable {
         let days = total / 86400
         let hours = (total % 86400) / 3600
         let minutes = (total % 3600) / 60
-        if days > 0 { return "\(days)d" }
-        if hours > 0 { return "\(hours)h" }
-        return "\(minutes)m"
+        if days > 0 { return tr("\(days)天", "\(days)d") }
+        if hours > 0 { return tr("\(hours)时", "\(hours)h") }
+        return tr("\(minutes)分", "\(minutes)m")
     }
 
     // MARK: Misc
@@ -316,7 +316,7 @@ public struct MetricFormatter: Sendable {
         case .fanSpeed:
             return "9999 RPM"
         case .uptime:
-            return "999d"
+            return tr("999天", "999d")
         }
     }
 }

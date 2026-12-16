@@ -15,6 +15,11 @@ enum RenderCLI {
         var collectedMinutes: Int?
         var withoutHistory = false
         var settings = AirStatKit.Settings()
+        if let code = ProcessInfo.processInfo.environment["AIRSTAT_LANGUAGE"],
+           let language = AppLanguage(rawValue: code) {
+            settings.general.language = language
+        }
+        AppLanguage.current = settings.general.language
 
         var index = 0
         while index < arguments.count {
@@ -40,7 +45,7 @@ enum RenderCLI {
             case "--light": appearances.append(false)
             case "--dark": appearances.append(true)
             // The colour a user picks is already carried on Request.settings and read
-            // by MenuBarRenderModel and the desktop widget; only a way to say so was missing.
+            // by MenuBarRenderModel; only a way to say so was missing.
             // The panel ignores it on purpose, it is monochrome by design.
             case "--tint":
                 index += 1
@@ -48,16 +53,8 @@ enum RenderCLI {
                     FileHandle.standardError.write(Data("--tint wants #RRGGBB or r,g,b in 0...1\n".utf8))
                     exit(2)
                 }
+                settings.menuBar.usesLoadColors = false
                 settings.theme.setAllColors(color)
-            // The desktop widget's shape is decided by two settings a reviewer cannot reach
-            // from the command line otherwise, and its worst case (nine modules,
-            // expanded) is exactly the one worth looking at.
-            case "--expanded":
-                settings.desktopWidget.isCompact = false
-            // Off by default, and the day silhouette is the tallest thing a widget
-            // module can grow.
-            case "--history":
-                settings.desktopWidget.showsHistoryChart = true
             // A day still being collected is the state every launch starts in.
             case "--collected":
                 index += 1
@@ -70,16 +67,6 @@ enum RenderCLI {
             // because the fixtures come with a day of history.
             case "--no-history":
                 withoutHistory = true
-            case "--modules":
-                index += 1
-                let names = (arguments[safe: index] ?? "").split(separator: ",")
-                let parsed = names.compactMap { PanelModule(rawValue: String($0)) }
-                guard parsed.count == names.count, !parsed.isEmpty else {
-                    FileHandle.standardError.write(Data("--modules wants a comma-separated list of module names\n".utf8))
-                    exit(2)
-                }
-                var seen: Set<PanelModule> = []
-                settings.desktopWidget.modules = parsed.filter { seen.insert($0).inserted }
             // The default items draw no paired readout, so a change to the up/down
             // cell cannot be reviewed without a way to put it on the bar.
             case "--menubar":

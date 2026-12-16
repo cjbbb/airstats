@@ -30,23 +30,19 @@ public struct PanelRootView: View {
 
     private let engine: MetricsEngine
     private let settings: SettingsStore
-    /// Absent in the offscreen renderer, which has no Sparkle to ask.
-    private let updates: SoftwareUpdater?
     /// Absent in renderers and previews, where disclosure writes settings directly.
     private let layout: PanelLayoutState?
 
-    public init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater? = nil) {
+    public init(engine: MetricsEngine, settings: SettingsStore) {
         self.engine = engine
         self.settings = settings
-        self.updates = updates
         self.layout = nil
     }
 
-    init(engine: MetricsEngine, settings: SettingsStore, updates: SoftwareUpdater?,
+    init(engine: MetricsEngine, settings: SettingsStore,
          layout: PanelLayoutState) {
         self.engine = engine
         self.settings = settings
-        self.updates = updates
         self.layout = layout
     }
 
@@ -55,20 +51,13 @@ public struct PanelRootView: View {
             Color.clear.frame(width: PanelSettings.width, height: 1)
         } else {
             content
+                .id(settings.settings.general.language)
+                .environment(\.locale, Locale(identifier: settings.settings.general.language.rawValue))
         }
     }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let pending = updates?.pending {
-                PanelUpdateRow(update: pending) { [updates] in
-                    // Sparkle's window is a window, and the panel closes when it loses
-                    // key, so it would take the update with it on the way out.
-                    actions.dismiss()
-                    updates?.installPending()
-                }
-                PanelSeparator()
-            }
             if let insight {
                 PanelInsightRow(insight: insight) { [layout, settings] in
                     let module = insight.kind.module
@@ -198,60 +187,8 @@ struct PanelSeparator: View {
     }
 }
 
-/// The whole of what a scheduled update does to the app until the user asks for more.
-///
-/// It sits above the modules rather than in the footer because it is news and the footer
-/// is furniture, and it is one row rather than a banner because an update is not more
-/// important than the readings the user opened the panel to see.
-struct PanelUpdateRow: View {
-    let update: PendingUpdate
-    let install: @MainActor () -> Void
-
-    /// A staged update wants a relaunch and nothing else, so the row says so instead
-    /// of promising an install it has already done.
-    private var headline: String {
-        update.isReadyToInstall ? "AirStats \(update.version) is ready" : "AirStats \(update.version) is available"
-    }
-
-    private var action: String { update.isReadyToInstall ? "Restart" : "Install" }
-
-    @State private var isHovering = false
-
-    var body: some View {
-        Button(action: install) {
-            HStack(spacing: Design.Space.s) {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(Design.Text.label)
-                    .foregroundStyle(Design.Palette.accent)
-                Text(headline)
-                    .font(Design.Text.label)
-                    .foregroundStyle(Design.Palette.primaryText)
-                Spacer(minLength: Design.Space.m)
-                Text(action)
-                    .font(Design.Text.caption)
-                    .foregroundStyle(Design.Palette.accent)
-            }
-            .padding(.horizontal, Design.Space.panelInset)
-            .padding(.vertical, Design.Space.m)
-            .background(isHovering ? Design.Palette.track : .clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(Design.Motion.respectingAccessibility(Design.Motion.hover)) {
-                isHovering = hovering
-            }
-        }
-        .accessibilityLabel(headline)
-        .accessibilityHint(update.isReadyToInstall ? "Relaunches AirStats into the new version"
-                                                   : "Opens the updater to install it")
-    }
-}
-
 /// The panel's one line of news about the Mac itself, when there is any.
 ///
-/// Built like the update row so the two read as the same kind of thing: a symbol and a
-/// sentence above the modules. Clicking it opens the module that explains it.
 struct PanelInsightRow: View {
     let insight: PanelInsight
     let open: @MainActor () -> Void
@@ -284,7 +221,7 @@ struct PanelInsightRow: View {
             }
         }
         .accessibilityLabel(insight.text)
-        .accessibilityHint("Opens the \(insight.kind.module.label) module")
+        .accessibilityHint(tr("打开\(insight.kind.module.label)模块", "Opens the \(insight.kind.module.label) module"))
     }
 }
 
@@ -317,10 +254,10 @@ struct PanelFooterView: View {
 
     var body: some View {
         HStack(spacing: Design.Space.xs) {
-            PanelFooterButton(title: "Settings…", symbol: "gearshape", action: actions.openSettings)
+            PanelFooterButton(title: tr("设置…", "Settings…"), symbol: "gearshape", action: actions.openSettings)
                 .keyboardShortcut(",", modifiers: .command)
             Spacer(minLength: Design.Space.m)
-            PanelFooterButton(title: "Quit", symbol: "power", action: actions.quit)
+            PanelFooterButton(title: tr("退出", "Quit"), symbol: "power", action: actions.quit)
                 .keyboardShortcut("q", modifiers: .command)
         }
         .padding(.horizontal, Design.Space.s)

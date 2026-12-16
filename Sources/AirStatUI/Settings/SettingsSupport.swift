@@ -13,12 +13,8 @@ import AirStatKit
 /// setting a user arrives already looking for. Three rows is a thin pane, but a pane
 /// is findable and the bottom of another pane's scroll is not.
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
-    // Order is the source list's order, and it is grouped: what the app is, then the
-    // three things it does, then how it looks and how you reach it, then about. A flat
-    // list of six left "Appearance" sitting between "Menu Bar" and "Desktop Widget", which
-    // are the two surfaces it applies to.
     case general
-    case menuBar, desktopWidget, notifications
+    case menuBar, notifications
     case appearance, shortcuts
     case about
 
@@ -26,20 +22,15 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         switch self {
-        case .general: return "General"
-        case .menuBar: return "Menu Bar"
-        case .appearance: return "Appearance"
-        case .desktopWidget: return "Desktop Widget"
-        case .notifications: return "Notifications"
-        case .shortcuts: return "Shortcuts"
-        case .about: return "About"
+        case .general: return tr("通用", "General")
+        case .menuBar: return tr("菜单栏", "Menu Bar")
+        case .appearance: return tr("外观", "Appearance")
+        case .notifications: return tr("通知", "Notifications")
+        case .shortcuts: return tr("快捷键", "Shortcuts")
+        case .about: return tr("关于", "About")
         }
     }
 
-    /// Whether a rule is drawn above this row in the source list. The groups are the
-    /// hierarchy: without them the panes read as one undifferentiated list, and
-    /// nothing says that Menu Bar, Desktop Widget and Notifications are the same kind of
-    /// thing while General and About are not.
     var startsGroup: Bool {
         switch self {
         case .menuBar, .appearance, .about: return true
@@ -52,7 +43,6 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .general: return "gearshape"
         case .menuBar: return "menubar.rectangle"
         case .appearance: return "paintpalette"
-        case .desktopWidget: return "macwindow.on.rectangle"
         case .notifications: return "bell.badge"
         case .shortcuts: return "keyboard"
         case .about: return "info.circle"
@@ -66,7 +56,6 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
         case .general: return [.general]
         case .menuBar: return [.menuBar]
         case .appearance: return [.theme, .charts]
-        case .desktopWidget: return [.desktopWidget]
         case .notifications: return [.notifications]
         case .shortcuts: return [.shortcuts]
         case .about: return []
@@ -77,8 +66,6 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     ///
     /// The render harness constructs `SettingsRootView` with no arguments, so the
     /// only way to inspect a pane other than the first is to let the environment
-    /// choose it. `AIRSTAT_SETTINGS_TAB=desktopWidget AirStats --render settings` renders
-    /// the desktop widget pane; unset, it behaves exactly as the real window does.
     static var renderDefault: SettingsTab {
         guard let raw = ProcessInfo.processInfo.environment["AIRSTAT_SETTINGS_TAB"],
               let tab = SettingsTab(rawValue: raw) else { return .general }
@@ -161,27 +148,27 @@ struct MetricAvailability {
         case .cpuFrequency:
             // No public API reports Apple Silicon core frequency, so this readout
             // cannot work on any current Mac.
-            return "macOS does not report core frequency on Apple Silicon."
+            return tr("Apple 芯片的 macOS 不提供核心频率。", "macOS does not report core frequency on Apple Silicon.")
         case .cpuTemperature:
             guard let thermal = snapshot.thermal.value else { return nil }
             if thermal.cpuCelsius == nil {
-                return thermal.sensorsUnavailableReason ?? "No readable CPU temperature sensor."
+                return thermal.sensorsUnavailableReason.map { MetricFailure.unsupported($0).displayMessage } ?? tr("无法读取 CPU 温度传感器。", "No readable CPU temperature sensor.")
             }
         case .fanSpeed:
             if let thermal = snapshot.thermal.value, thermal.fans.isEmpty {
-                return "This Mac has no fans."
+                return tr("此 Mac 没有风扇。", "This Mac has no fans.")
             }
         case .battery, .batteryTime:
             if let power = snapshot.power.value, power.percentage == nil {
-                return "This Mac has no battery."
+                return tr("此 Mac 没有电池。", "This Mac has no battery.")
             }
         case .systemPower:
             if let power = snapshot.power.value, power.systemWatts == nil {
-                return "This Mac does not report system power draw."
+                return tr("此 Mac 不提供系统功耗数据。", "This Mac does not report system power draw.")
             }
         case .gpuUsage:
             if let gpu = snapshot.gpu.value, gpu.primary?.utilization == nil {
-                return "No GPU utilisation source on this Mac."
+                return tr("此 Mac 无法读取 GPU 使用率。", "No GPU utilisation source on this Mac.")
             }
         default:
             return nil
@@ -210,7 +197,7 @@ struct MetricAvailability {
         case .system: state = snapshot.system.failure
         }
         guard let state, state.isPermanent else { return nil }
-        return state.message
+        return state.displayMessage
     }
 }
 
@@ -289,13 +276,13 @@ struct UnavailableBadge: View {
     var body: some View {
         HStack(spacing: Design.Space.xs) {
             Image(systemName: "minus.circle")
-            Text("Unavailable")
+            Text(tr("不可用", "Unavailable"))
         }
         .font(.callout)
         .foregroundStyle(Design.Palette.tertiaryText)
         .help(reason)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Not available on this Mac")
+        .accessibilityLabel(tr("此 Mac 不支持", "Not available on this Mac"))
         .accessibilityValue(reason)
     }
 }
@@ -316,17 +303,17 @@ struct RestoreDefaultsButton: View {
     @State private var isConfirming = false
 
     var body: some View {
-        Button("Restore Defaults") { isConfirming = true }
-            .confirmationDialog("Restore \(title) settings to their defaults?",
+        Button(tr("恢复默认设置", "Restore Defaults")) { isConfirming = true }
+            .confirmationDialog(tr("将“\(title)”恢复为默认设置？", "Restore \(title) settings to their defaults?"),
                                 isPresented: $isConfirming) {
-                Button("Restore Defaults", role: .destructive) {
+                Button(tr("恢复默认设置", "Restore Defaults"), role: .destructive) {
                     for section in sections { settings.resetSection(section) }
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(tr("取消", "Cancel"), role: .cancel) {}
             } message: {
-                Text("Only \(title) is affected. Other settings are left alone.")
+                Text(tr("只重置“\(title)”，其他设置保持不变。", "Only \(title) is affected. Other settings are left alone."))
             }
-            .accessibilityHint("Restores \(title) to its default values")
+            .accessibilityHint(tr("恢复“\(title)”的默认设置", "Restores \(title) to its default values"))
     }
 }
 
@@ -401,7 +388,7 @@ struct SettingsCaution: View {
         }
         .font(.callout)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Warning. \(text)")
+        .accessibilityLabel(tr("警告，\(text)", "Warning. \(text)"))
     }
 }
 
@@ -486,12 +473,12 @@ struct ReorderControls: View {
     var body: some View {
         HStack(spacing: Design.Space.xxs) {
             RowIconButton(systemName: "chevron.up",
-                          help: "Move \(itemLabel) up",
-                          label: "Move \(itemLabel) up") { move(-1) }
+                          help: tr("上移\(itemLabel)", "Move \(itemLabel) up"),
+                          label: tr("上移\(itemLabel)", "Move \(itemLabel) up")) { move(-1) }
                 .disabled(!canMoveUp)
             RowIconButton(systemName: "chevron.down",
-                          help: "Move \(itemLabel) down",
-                          label: "Move \(itemLabel) down") { move(1) }
+                          help: tr("下移\(itemLabel)", "Move \(itemLabel) down"),
+                          label: tr("下移\(itemLabel)", "Move \(itemLabel) down")) { move(1) }
                 .disabled(!canMoveDown)
         }
     }
@@ -612,21 +599,21 @@ struct RowIconButton: View {
 enum SettingsLabels {
 
     static func interval(_ seconds: TimeInterval) -> String {
-        if seconds < 1 { return "\(Int(seconds * 1000)) ms" }
-        if seconds == 1 { return "1 second" }
-        return "\(Int(seconds)) seconds"
+        if seconds < 1 { return tr("\(Int(seconds * 1000)) 毫秒", "\(Int(seconds * 1000)) ms") }
+        if seconds == 1 { return tr("1 秒", "1 second") }
+        return tr("\(Int(seconds)) 秒", "\(Int(seconds)) seconds")
     }
 
     static func duration(_ seconds: TimeInterval) -> String {
-        if seconds <= 0 { return "Immediately" }
-        if seconds < 60 { return "\(Int(seconds)) seconds" }
+        if seconds <= 0 { return tr("立即", "Immediately") }
+        if seconds < 60 { return tr("\(Int(seconds)) 秒", "\(Int(seconds)) seconds") }
         let minutes = Int(seconds / 60)
-        if minutes < 60 { return minutes == 1 ? "1 minute" : "\(minutes) minutes" }
+        if minutes < 60 { return minutes == 1 ? tr("1 分钟", "1 minute") : tr("\(minutes) 分钟", "\(minutes) minutes") }
         let hours = Int(seconds / 3600)
-        return hours == 1 ? "1 hour" : "\(hours) hours"
+        return hours == 1 ? tr("1 小时", "1 hour") : tr("\(hours) 小时", "\(hours) hours")
     }
 
-    static func points(_ value: Double) -> String { "\(Int(value.rounded())) pt" }
+    static func points(_ value: Double) -> String { tr("\(Int(value.rounded())) 磅", "\(Int(value.rounded())) pt") }
 
     static func percent(_ fraction: Double) -> String { "\(Int((fraction * 100).rounded()))%" }
 }
@@ -699,7 +686,7 @@ struct MenuBarPreviewStrip: View {
         HStack(spacing: 0) {
             Spacer(minLength: Design.Space.xl)
             if isEmpty {
-                Text("No readouts are enabled.")
+                Text(tr("尚未启用任何项目。", "No readouts are enabled."))
                     .font(.callout)
                     .foregroundStyle(Design.Palette.secondaryText)
                     .lineLimit(1)
@@ -729,7 +716,7 @@ struct MenuBarPreviewStrip: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Design.Radius.card,
                                                                   style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Menu bar preview")
+        .accessibilityLabel(tr("菜单栏预览", "Menu bar preview"))
         .accessibilityValue(accessibilityValue)
     }
 
@@ -752,8 +739,8 @@ struct MenuBarPreviewStrip: View {
     }
 
     private var accessibilityValue: String {
-        if isEmpty { return "No readouts enabled" }
+        if isEmpty { return tr("未启用任何项目", "No readouts enabled") }
         guard isTruncated else { return model.accessibilityDescription }
-        return model.accessibilityDescription + ". Scroll the preview to see the rest"
+        return model.accessibilityDescription + tr("。滚动预览以查看其他项目", ". Scroll the preview to see the rest")
     }
 }

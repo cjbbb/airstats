@@ -20,21 +20,40 @@ public enum MetricFailure: Sendable, Equatable, Hashable {
         case .unsupported(let s): return s
         case .failed(let s): return s
         case .denied(let s): return s
-        case .pending: return "Collecting…"
+        case .pending: return tr("正在采集…", "Collecting…")
         }
     }
 
-    /// A two-word stand-in for `message`, for surfaces too narrow to wrap prose.
-    ///
-    /// The desktop widget shows this in the slot a reading would have occupied, so a metric
-    /// this Mac cannot provide costs one line instead of three. The full message is
-    /// still what the tooltip and VoiceOver read out.
-    public var shortLabel: String {
-        switch self {
-        case .unsupported: return "Unavailable"
-        case .failed: return "No reading"
-        case .denied: return "No access"
-        case .pending: return "Collecting…"
+    /// Preserve the raw diagnostic for probes while localizing the visible failure.
+    public var displayMessage: String {
+        guard AppLanguage.current == .simplifiedChinese else { return message }
+        switch message {
+        case "No GPU utilisation source on this Mac": return "此 Mac 无法读取 GPU 使用率"
+        case "No active network interface": return "没有活跃的网络接口"
+        case "Process information requires additional permission": return "读取进程信息需要额外权限"
+        case "Temperature sensors are not readable on this Mac": return "此 Mac 无法读取温度传感器"
+        case "No graphics device reported": return "未检测到图形设备"
+        case "No Metal device available": return "没有可用的 Metal 设备"
+        case "no AppleSMC service on this machine", "SMC not open": return "无法连接系统管理控制器"
+        case "SMC key directory unreadable", "this Mac's SMC exposes no recognised temperature keys":
+            return "无法识别此 Mac 的温度传感器"
+        case "SMC stopped responding to sensor reads": return "温度传感器暂时无响应"
+        case "all sensor domains are powered down": return "温度传感器已休眠"
+        case "no IOBlockStorageDriver services matched": return "此 Mac 无法读取磁盘活动"
+        case "IOBlockStorageDriver Statistics unreadable": return "无法读取磁盘统计数据"
+        case "the kernel reported no network interfaces": return "没有可用的网络接口"
+        case "sysctl could not read machine identity": return "无法读取机型信息"
+        case "IOPSCopyPowerSourcesInfo returned no snapshot", "IOPSCopyPowerSourcesList returned no list":
+            return "无法读取电源信息"
+        case "sysctl vm.swapusage failed": return "无法读取交换空间"
+        case "sysctl kern.memorystatus_vm_pressure_level failed": return "无法读取内存压力"
+        default:
+            switch self {
+            case .pending: return message
+            case .denied: return "无权读取此项数据"
+            case .unsupported: return "此 Mac 不支持该指标"
+            case .failed: return "暂时无法读取数据"
+            }
         }
     }
 

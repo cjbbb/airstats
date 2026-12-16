@@ -136,32 +136,32 @@ extension ThresholdAlert {
 
     var title: String {
         switch metric {
-        case .cpuUsage: return "CPU usage is high"
-        case .memoryPressure: return "Memory pressure is high"
-        case .diskFree: return "Startup disk is running out of space"
-        case .batteryLow: return "Battery is low"
-        case .batteryFull: return "Battery is charged"
-        case .cpuTemperature: return "CPU is running hot"
-        case .thermalPressure: return "This Mac is under thermal pressure"
+        case .cpuUsage: return tr("CPU 使用率过高", "CPU usage is high")
+        case .memoryPressure: return tr("内存压力过高", "Memory pressure is high")
+        case .diskFree: return tr("启动磁盘空间不足", "Startup disk is running out of space")
+        case .batteryLow: return tr("电量过低", "Battery is low")
+        case .batteryFull: return tr("电池已充电", "Battery is charged")
+        case .cpuTemperature: return tr("CPU 温度过高", "CPU is running hot")
+        case .thermalPressure: return tr("Mac 散热压力过高", "This Mac is under thermal pressure")
         }
     }
 
     var body: String {
         switch metric {
         case .cpuUsage:
-            return "CPU is at \(percent(value)), above your \(percent(threshold)) threshold."
+            return tr("CPU 使用率为 \(percent(value))，超过阈值 \(percent(threshold))。", "CPU is at \(percent(value)), above your \(percent(threshold)) threshold.")
         case .memoryPressure:
-            return "Memory pressure is at \(percent(value)), above your \(percent(threshold)) threshold."
+            return tr("内存压力为 \(percent(value))，超过阈值 \(percent(threshold))。", "Memory pressure is at \(percent(value)), above your \(percent(threshold)) threshold.")
         case .diskFree:
-            return "\(gigabytes(value)) free on the startup disk, below your \(gigabytes(threshold)) threshold."
+            return tr("启动磁盘可用空间为 \(gigabytes(value))，低于阈值 \(gigabytes(threshold))。", "\(gigabytes(value)) free on the startup disk, below your \(gigabytes(threshold)) threshold.")
         case .batteryLow:
-            return "Battery is at \(percent(value)), below your \(percent(threshold)) threshold."
+            return tr("电量为 \(percent(value))，低于阈值 \(percent(threshold))。", "Battery is at \(percent(value)), below your \(percent(threshold)) threshold.")
         case .batteryFull:
-            return "Battery is at \(percent(value)). You can unplug."
+            return tr("电量已达到 \(percent(value))，可以拔下电源。", "Battery is at \(percent(value)). You can unplug.")
         case .cpuTemperature:
-            return "CPU is at \(degrees(value)), above your \(degrees(threshold)) threshold."
+            return tr("CPU 温度为 \(degrees(value))，超过阈值 \(degrees(threshold))。", "CPU is at \(degrees(value)), above your \(degrees(threshold)) threshold.")
         case .thermalPressure:
-            return "Thermal pressure is \(level(value)), at or past your \(level(threshold)) threshold."
+            return tr("散热压力为\(level(value))，已达到或超过阈值\(level(threshold))。", "Thermal pressure is \(level(value)), at or past your \(level(threshold)) threshold.")
         }
     }
 

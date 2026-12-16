@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-Only the latest release gets security fixes. AirStats updates itself
-through Sparkle, so a fix ships as a normal release.
+Only the latest release gets security fixes. Install fixes manually.
 
 ## Reporting a vulnerability
 
@@ -18,5 +17,4 @@ unless you'd rather not be named.
 ## Scope
 
 - The AirStats app and its source in this repository
-- The update feed at airstats.app/appcast.xml and its EdDSA signatures
 - The signed, notarized DMG on GitHub Releases

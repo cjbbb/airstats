@@ -86,8 +86,6 @@ struct LowPowerPauseTests {
         #expect(engine.activity == .panel)
         engine.setPanelVisible(false)
         #expect(engine.activity == .suspended)
-        engine.setDesktopWidgetVisible(true)
-        #expect(engine.activity == .desktopWidget)
     }
 
     @Test("the pause outranks the occlusion throttle")
