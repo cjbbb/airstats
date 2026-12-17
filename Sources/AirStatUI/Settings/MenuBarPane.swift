@@ -31,9 +31,9 @@ struct MenuBarPane: View {
             Section {
                 readoutList
                 readoutListControls
-                Toggle(tr("按负载为 CPU、GPU 和内存着色", "Colour CPU, GPU and memory pressure by load"),
+                Toggle(tr("按负载为 CPU、GPU、内存和功率着色", "Colour CPU, GPU, memory and power by load"),
                        isOn: settings.binding(\.menuBar.usesLoadColors))
-                    .help(tr("CPU 和 GPU 达到 60% 时变黄，达到 85% 时变红。内存颜色跟随 macOS 内存压力。", "CPU and GPU turn yellow at 60% and red at 85%. Memory follows macOS pressure."))
+                    .help(tr("CPU 和 GPU 达到 60% 时变黄，达到 85% 时变红。功率达到 10 W 时变黄，达到 20 W 时变红。内存颜色跟随 macOS 内存压力。", "CPU and GPU turn yellow at 60% and red at 85%. Power turns yellow at 10 W and red at 20 W. Memory follows macOS pressure."))
             } header: {
                 Text(tr("显示项目", "Readouts"))
             }

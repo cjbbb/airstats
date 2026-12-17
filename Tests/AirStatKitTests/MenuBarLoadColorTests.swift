@@ -35,6 +35,19 @@ struct MenuBarLoadColorTests {
         }
     }
 
+    @Test func powerColorsFollowDisplayedWatts() {
+        var snapshot = SnapshotFixtures.nominal
+        var power = PowerSnapshot()
+        for (watts, color) in [(9.94, MenuBarItemRender.LoadColor.green), (9.99, .yellow),
+                               (10.0, .yellow), (19.94, .yellow), (20.0, .red)] {
+            power.systemWatts = watts
+            snapshot.power = .value(power)
+            #expect(items(snapshot).last?.loadColor == color)
+        }
+        snapshot.power = .pending
+        #expect(items(snapshot).last?.loadColor == nil)
+    }
+
     @Test func unavailableAndOptOut() {
         var snapshot = SnapshotFixtures.nominal
         snapshot.gpu = .pending

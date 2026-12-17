@@ -2,30 +2,8 @@ import Testing
 import Foundation
 @testable import AirStatKit
 
-@Suite("Top Processes remembers its sort and only offers the ones it can rank by")
-struct ProcessSortSettingTests {
-
-    @Test("defaults to CPU")
-    func defaultsToCPU() {
-        #expect(PanelSettings().processSort == .cpu)
-    }
-
-    @Test("a chosen sort survives a round trip")
-    func roundTrips() throws {
-        var settings = Settings()
-        settings.panel.processSort = .energy
-        let decoded = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
-        #expect(decoded.panel.processSort == .energy)
-    }
-
-    @Test("the old panel pane's sort key is not read, and an unoffered sort falls back")
-    func oldAndUnofferedKeysFallBack() throws {
-        let old = #"{"panel":{"processSortKey":"pid"}}"#
-        #expect(try JSONDecoder().decode(Settings.self, from: Data(old.utf8)).panel.processSort == .cpu)
-        let unoffered = #"{"panel":{"processSort":"name"}}"#
-        #expect(try JSONDecoder().decode(Settings.self, from: Data(unoffered.utf8)).panel.processSort == .cpu)
-    }
-
+@Suite("Process power formatting")
+struct ProcessFormattingTests {
     @Test("power reads in milliwatts below a watt")
     func powerFormatting() {
         let formatter = MetricFormatter()

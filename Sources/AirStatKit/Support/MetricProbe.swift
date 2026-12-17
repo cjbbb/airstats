@@ -44,8 +44,10 @@ public enum MetricProbe {
         let network = NetworkCollector()
         let disk = DiskCollector()
         let power = PowerCollector()
+        power.readsLivePower = true
         let thermal = ThermalCollector()
         let processes = ProcessCollector()
+        processes.readsGPU = options.activity == .panel
         let system = SystemInfoCollector()
 
         var started: [CollectorID] = []
@@ -274,6 +276,10 @@ public enum MetricProbe {
 
     private static func describeProcesses(_ s: ProcessSnapshot) -> [String] {
         var lines = ["\(s.totalProcessCount) processes / \(s.totalThreadCount) threads"]
+        if s.gpuAvailable {
+            let active = s.processes.compactMap { $0.gpuPercent }.sorted(by: >)
+            lines.append("  GPU time   " + active.prefix(5).map { fmt.unclampedPercent($0) }.joined(separator: ", "))
+        }
         lines.append("  PID     CPU%    MEM        THR  NAME")
         for process in s.processes.prefix(12) {
             lines.append("  " + String(format: "%-7d %6.1f  %-9s %4d  %@",

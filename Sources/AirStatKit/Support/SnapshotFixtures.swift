@@ -17,7 +17,7 @@ public enum SnapshotFixtures {
             gpu: .value(gpu(utilization: 0.18)),
             network: .value(network(down: 2_400_000, up: 340_000)),
             disk: .value(disk(read: 8_400_000, write: 1_200_000, usedFraction: 0.71)),
-            power: .value(power(percent: 76, charging: false)),
+            power: .value(power(percent: 76, charging: false, watts: 7.6)),
             thermal: .value(thermal(cpuTemp: 52, fanRPM: 1_820)),
             processes: .value(processes()),
             system: .value(system()),
@@ -34,7 +34,7 @@ public enum SnapshotFixtures {
             gpu: .value(gpu(utilization: 0.99)),
             network: .value(network(down: 118_000_000, up: 44_000_000)),
             disk: .value(disk(read: 940_000_000, write: 512_000_000, usedFraction: 0.97)),
-            power: .value(power(percent: 8, charging: false)),
+            power: .value(power(percent: 8, charging: false, watts: 32.6)),
             thermal: .value(thermal(cpuTemp: 99, fanRPM: 6_400)),
             processes: .value(processes(topCPU: 412.6)),
             system: .value(system()),
@@ -85,13 +85,6 @@ public enum SnapshotFixtures {
 
     /// Every optional field the app charts or watches, filled in at once.
     ///
-    /// `nominal` is shaped like a real Apple Silicon laptop, and on that hardware a
-    /// couple of fields are genuinely never populated — `systemWatts` most of all, which
-    /// `PowerCollector` deliberately leaves nil. That makes `nominal` the wrong fixture
-    /// for asking whether every series is wired up, because a series nobody remembered
-    /// to record and a series this Mac cannot measure look identical from the outside.
-    /// This one closes those gaps so coverage tests can tell the two apart. It is not a
-    /// plausible machine and should not be used for visual review.
     public static var fullyPopulated: SystemSnapshot {
         var snapshot = nominal
         if var power = snapshot.power.value {
@@ -220,7 +213,7 @@ public enum SnapshotFixtures {
         )
     }
 
-    public static func power(percent: Double, charging: Bool) -> PowerSnapshot {
+    public static func power(percent: Double, charging: Bool, watts: Double? = nil) -> PowerSnapshot {
         var power = PowerSnapshot(
             hasBattery: true,
             percentage: percent,
@@ -242,7 +235,7 @@ public enum SnapshotFixtures {
             isLowPowerMode: false,
             adapterWatts: charging ? 96 : nil,
             adapterName: charging ? "96W USB-C Power Adapter" : nil,
-            systemWatts: nil,
+            systemWatts: watts ?? (charging ? 14.2 : 11.7),
             isOptimizedChargingPaused: false
         )
         power.accessories = [
@@ -306,10 +299,10 @@ public enum SnapshotFixtures {
                            startTime: referenceDate.addingTimeInterval(-3_600),
                            diskReadBytesPerSecond: entry.4 * 0.7,
                            diskWriteBytesPerSecond: entry.4 * 0.3,
-                           powerWatts: entry.5)
+                           powerWatts: entry.5, gpuPercent: [0: 2.3, 2: 10.4, 3: 4.1][index])
             },
             totalProcessCount: 648,
-            totalThreadCount: 2_314
+            totalThreadCount: 2_314, gpuAvailable: true
         )
     }
 

@@ -289,6 +289,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
         MenuBarItemConfig(metric: .cpuUsage, style: .text, showsCaption: true),
         MenuBarItemConfig(metric: .gpuUsage, style: .text, showsCaption: true),
         MenuBarItemConfig(metric: .memoryPressure, style: .text, showsCaption: true),
+        MenuBarItemConfig(metric: .systemPower, style: .text, showsCaption: true),
     ]
 
     public var enabledItems: [MenuBarItemConfig] { items.filter(\.isEnabled) }
@@ -314,7 +315,7 @@ public struct MenuBarSettings: Sendable, Codable, Equatable {
 // MARK: - Panel
 
 public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Hashable {
-    case cpu, memory, gpu, network, disk, battery, thermal, processes, system
+    case cpu, memory, gpu, network, disk, battery, thermal, system
 
     public var label: String {
         switch self {
@@ -325,7 +326,6 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
         case .disk: return tr("磁盘", "Disk")
         case .battery: return tr("电池", "Battery")
         case .thermal: return tr("温度", "Temperature")
-        case .processes: return tr("进程排行", "Top Processes")
         case .system: return tr("系统", "System")
         }
     }
@@ -339,7 +339,6 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
         case .disk: return .disk
         case .battery: return .power
         case .thermal: return .thermal
-        case .processes: return .processes
         case .system: return .system
         }
     }
@@ -348,97 +347,30 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
 }
 
 /// What the panel remembers between openings.
-///
-/// The panel used to be configurable — module order, which modules were on, width,
-/// process row count and sort, sparklines, focus behaviour. All of it is gone: the
-/// panel is a glance surface reached by one click, and a settings pane with eight
-/// controls governing it was more configuration than the surface earns. What remains
-/// is state the user sets in the panel itself, by clicking a heading or a process
-/// sort, rather than by opening a window.
 public struct PanelSettings: Sendable, Codable, Equatable {
-    /// Modules the user has collapsed to just their summary row.
     public var collapsedModules: Set<PanelModule>
-    /// Draw the history chart under an expanded module's rows.
     public var showsHistoryChart: Bool
-    /// What Top Processes ranks by, picked in the module itself.
-    public var processSort: ProcessSortKey
-
-    /// Fixed layout, previously the `width` setting. 380pt gives a detail grid three
-    /// columns and a process name room beside its icon, and still leaves the panel
-    /// narrower than the narrowest MacBook screen at any status item position.
     public static let width: Double = 380
-    /// Previously `processRowCount`.
     public static let processRowCount = 5
-    /// The ways Top Processes can rank. Memory is left out because the Memory module
-    /// already lists the biggest users: this list answers "what is busy".
-    public static let processSortOptions: [ProcessSortKey] = [.cpu, .diskIO, .energy]
-
-    public init(collapsedModules: Set<PanelModule> = PanelSettings.defaultCollapsed,
-                showsHistoryChart: Bool = false,
-                processSort: ProcessSortKey = .cpu) {
-        self.collapsedModules = Self.accordion(collapsedModules)
-        self.showsHistoryChart = showsHistoryChart
-        self.processSort = Self.processSortOptions.contains(processSort) ? processSort : .cpu
-    }
-
-    /// The collapsed set after a click on `module`'s header.
-    ///
-    /// One module open at a time. Opening a second one used to stack its detail under
-    /// the first, and with charts under every module the panel ran off a 13-inch
-    /// screen by the third click. Opening a module now closes whichever one was open,
-    /// so the panel is never taller than the list plus one detail.
-    public func collapsedModules(toggling module: PanelModule) -> Set<PanelModule> {
-        if collapsedModules.contains(module) {
-            return Set(PanelModule.allCases).subtracting([module])
-        }
-        return Set(PanelModule.allCases)
-    }
-
-    /// At most one module open. A settings file written before the accordion may hold
-    /// several; the first in panel order keeps its place and the rest close.
-    static func accordion(_ collapsed: Set<PanelModule>) -> Set<PanelModule> {
-        guard let open = PanelModule.allCases.first(where: { !collapsed.contains($0) }) else {
-            return collapsed
-        }
-        return Set(PanelModule.allCases).subtracting([open])
-    }
-
-    /// Every module starts collapsed.
-    ///
-    /// A collapsed module still shows its heading and its headline value, so nothing
-    /// glanceable is lost — only the detail rows are hidden. Collapsed it reads as a
-    /// summary you can scan, and the detail is one click away where the user actually
-    /// wants it.
-    ///
-    /// CPU and Memory used to be left open, on the reasoning that a panel opening to
-    /// nothing but headings looks inert. It reads as an inconsistency instead: two
-    /// modules are already showing detail nobody asked for, the panel opens at an
-    /// awkward in-between height, and the two that happen to be open are the two
-    /// someone chose years ago rather than the two this user cares about. Uniformly
-    /// closed is the shorter, quieter, more predictable panel — and every module is
-    /// one click from open.
-    public static let defaultCollapsed: Set<PanelModule> = Set(PanelModule.allCases)
-
-    /// Every module, in declaration order. Was a stored order plus an enabled set;
-    /// with the ordering and toggling UI gone there is one canonical arrangement, and
-    /// a new release's modules appear without a stored order having to be migrated.
+    public static let defaultCollapsed = Set(PanelModule.allCases)
     public var visibleModules: [PanelModule] { PanelModule.allCases }
 
-    /// `processSort` rather than the old `processSortKey`, which files from before the
-    /// panel pane was removed may still carry with a key this list no longer offers.
-    private enum CodingKeys: String, CodingKey {
-        case collapsedModules, showsHistoryChart, processSort
+    public init(collapsedModules: Set<PanelModule> = PanelSettings.defaultCollapsed,
+                showsHistoryChart: Bool = false) {
+        self.collapsedModules = collapsedModules
+        self.showsHistoryChart = showsHistoryChart
     }
 
-    /// Decoded leniently, and settings files written before the panel pane was removed
-    /// still load: the keys they carry for order, width and the rest are simply not
-    /// read, and an unknown key has never been an error here.
+    public func collapsedModules(toggling module: PanelModule) -> Set<PanelModule> {
+        collapsedModules.symmetricDifference([module])
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        collapsedModules = Self.accordion(c.value(.collapsedModules, or: PanelSettings.defaultCollapsed))
+        // Decode names individually so the retired processes row cannot reset other choices.
+        let names = c.value(.collapsedModules, or: PanelModule.allCases.map(\.rawValue))
+        collapsedModules = Set(names.compactMap(PanelModule.init(rawValue:)))
         showsHistoryChart = c.value(.showsHistoryChart, or: false)
-        let sort = c.value(.processSort, or: ProcessSortKey.cpu)
-        processSort = Self.processSortOptions.contains(sort) ? sort : .cpu
     }
 }
 
@@ -889,6 +821,9 @@ public struct Settings: Sendable, Codable, Equatable {
         for item in menuBar.enabledItems { sources.insert(item.metric.requiredSource) }
         if panelVisible {
             for module in panel.visibleModules { sources.insert(module.requiredSource) }
+            if !panel.collapsedModules.isSuperset(of: [.cpu, .memory, .gpu]) {
+                sources.insert(.processes)
+            }
         }
         if notifications.isEnabled {
             for rule in notifications.enabledRules { sources.insert(rule.metric.requiredSource) }

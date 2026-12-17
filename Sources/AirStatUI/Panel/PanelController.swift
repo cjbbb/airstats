@@ -23,6 +23,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
     /// Animations still running in the current disclosure: SwiftUI's reveal and
     /// AppKit's window resize. The transition ends when the last of them does.
     private var disclosureAnimationsPending = 0
+    private var disclosureGeneration: UInt64 = 0
 
     /// Every `NSEvent` monitor and notification observer this controller owns, in one
     /// place. Two collections, one lifetime: they are installed together when the
@@ -97,6 +98,8 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // is exactly what a non-activating panel is for.
         installDismissMonitors()
         isVisible = true
+        // A retained hosting view can still be restoring its visible hierarchy.
+        scheduleContentResize()
         WindowLog.log("panel shown frame=\(window.frame) key=\(window.isKeyWindow) appActive=\(NSApp.isActive) monitors=\(activeEventMonitorCount)")
     }
 
@@ -159,6 +162,9 @@ public final class PanelController: NSObject, NSWindowDelegate {
     private func releaseHiddenWindow() {
         guard !isVisible, let window else { return }
         cancelWindowRelease()
+        disclosureGeneration &+= 1
+        disclosureAnimationsPending = 0
+        isDisclosureTransitionActive = false
         self.window = nil
         layout = nil
         lastAnchor = nil
@@ -228,6 +234,8 @@ public final class PanelController: NSObject, NSWindowDelegate {
             return
         }
 
+        disclosureGeneration &+= 1
+        let generation = disclosureGeneration
         isDisclosureTransitionActive = true
 
         var transaction = Transaction(animation: nil)
@@ -299,7 +307,8 @@ public final class PanelController: NSObject, NSWindowDelegate {
         disclosureAnimationsPending = 2
         let animationDidEnd = { [weak self, weak window, weak layout] in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.disclosureGeneration == generation,
+                      self.disclosureAnimationsPending > 0 else { return }
                 self.disclosureAnimationsPending -= 1
                 guard self.disclosureAnimationsPending == 0, let window, let layout else { return }
                 self.finishDisclosure(window: window, layout: layout)
@@ -323,7 +332,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // the clock if it is still open well after both animations should be over.
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(Int(duration * 1000) + 250))
-            guard let self, self.isDisclosureTransitionActive,
+            guard let self, self.disclosureGeneration == generation, self.isDisclosureTransitionActive,
                   self.disclosureAnimationsPending > 0,
                   let window = self.window, let layout = self.layout else { return }
             self.disclosureAnimationsPending = 0
@@ -345,6 +354,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
             layout.isDisclosureTransitionActive = false
         }
         isDisclosureTransitionActive = false
+        guard isVisible, self.window === window else { return }
         // Resolve any sub-point discrepancy between the measured destination and the
         // final intrinsic size without producing a second visible move.
         position(window, anchoredTo: lastAnchor, on: lastScreen)
@@ -388,8 +398,14 @@ public final class PanelController: NSObject, NSWindowDelegate {
         // Whole points. A window cannot hold a half-point height, so a 568.5pt fit set
         // a 569pt frame that never compared equal to the frame asked for, and every
         // placement after it was a change that had to be applied again.
-        let size = NSSize(width: fitting.width,
-                          height: ceil(min(fitting.height, max(available, 160))))
+        // SwiftUI may still report the hidden tree's 1 pt placeholder during
+        // disclosure or reopening. Keep the last usable height until it relayouts.
+        let minimum = PanelWindow.minimumHeight
+        let measured = fitting.height
+        let height = measured.isFinite && measured >= minimum
+            ? measured : max(window?.frame.height ?? 400, minimum)
+        let size = NSSize(width: PanelSettings.width,
+                          height: ceil(min(height, max(available, minimum))))
 
         var x: CGFloat
         var y: CGFloat
@@ -524,15 +540,17 @@ public final class PanelController: NSObject, NSWindowDelegate {
 
 /// Borderless, non-activating panel with the vibrancy macOS uses for menu surfaces.
 final class PanelWindow: NSPanel {
+    static let minimumHeight: CGFloat = 160
 
     var onCancel: (() -> Void)?
 
     init(contentView: NSView) {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 340, height: 400),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: PanelSettings.width, height: 400),
                    styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
                    backing: .buffered,
                    defer: false)
 
+        minSize = NSSize(width: PanelSettings.width, height: Self.minimumHeight)
         isFloatingPanel = true
         level = .statusBar
         isOpaque = false

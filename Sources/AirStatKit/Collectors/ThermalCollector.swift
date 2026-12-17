@@ -1,5 +1,4 @@
 import Foundation
-import IOKit
 
 /// Temperature sensors, fan speeds and thermal pressure.
 ///
@@ -110,54 +109,28 @@ public final class ThermalCollector: MetricSource {
         let maxRPM: Double?
     }
 
-    private var connection: io_connect_t = 0
+    var readsDetails = true
+    private var smc: SMCClient?
     private var sensors: [Sensor] = []
     private var fans: [Fan] = []
     /// Set when `start()` could not reach the SMC at all, so `collect()` can explain
     /// itself without retrying a connection that is not coming back.
     private var setupFailure: String?
 
-    /// Request and reply buffers are held for the life of the collector so the sampling
-    /// path allocates nothing.
-    private var request: UnsafeMutableRawPointer?
-    private var reply: UnsafeMutableRawPointer?
-
     public init() {}
-
-    // MARK: Lifecycle
 
     public func start() {
         stop()
-
-        request = .allocate(byteCount: Layout.size, alignment: 16)
-        reply = .allocate(byteCount: Layout.size, alignment: 16)
-
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
-        guard service != 0 else {
-            setupFailure = "no AppleSMC service on this machine"
-            return
-        }
-        let opened = IOServiceOpen(service, mach_task_self_, 0, &connection)
-        IOObjectRelease(service)
-        guard opened == kIOReturnSuccess else {
-            connection = 0
-            setupFailure = String(format: "AppleSMC could not be opened (0x%08x)", opened)
-            return
-        }
-
+        let client = SMCClient()
+        setupFailure = client.setupFailure
+        guard client.isOpen else { return }
+        smc = client
         discoverSensors()
         discoverFans()
     }
 
     public func stop() {
-        if connection != 0 {
-            IOServiceClose(connection)
-            connection = 0
-        }
-        request?.deallocate()
-        reply?.deallocate()
-        request = nil
-        reply = nil
+        smc = nil
         sensors = []
         fans = []
         setupFailure = nil
@@ -173,7 +146,7 @@ public final class ThermalCollector: MetricSource {
         // is what keeps this collector useful on a machine with no readable sensors.
         let pressure = Self.pressure(from: ProcessInfo.processInfo.thermalState)
 
-        guard connection != 0 else {
+        guard let smc else {
             return .value(ThermalSnapshot(pressure: pressure,
                                           sensorsUnavailableReason: setupFailure ?? "SMC not open"))
         }
@@ -188,9 +161,9 @@ public final class ThermalCollector: MetricSource {
         // anything reads: the readout, the CPU temperature alert and its history.
         // The other sensors are for the panel, and each costs an SMC round
         // trip, so skipping them takes this collector from about 4.4 ms to under half.
-        let cpuOnly = context.activity < .panel
+        let cpuOnly = context.activity < .panel || !readsDetails
         for sensor in sensors where !cpuOnly || sensor.category == .cpu {
-            guard let raw = read(key: sensor.key, dataSize: sensor.dataSize, dataType: sensor.dataType) else {
+            guard let raw = smc.read(key: sensor.key, dataSize: sensor.dataSize, dataType: sensor.dataType) else {
                 readFailures += 1
                 continue
             }
@@ -210,7 +183,7 @@ public final class ThermalCollector: MetricSource {
         var fanInfo: [FanInfo] = []
         fanInfo.reserveCapacity(fans.count)
         for fan in fans {
-            guard let rpm = read(key: fan.key, dataSize: fan.dataSize, dataType: fan.dataType),
+            guard let rpm = smc.read(key: fan.key, dataSize: fan.dataSize, dataType: fan.dataType),
                   rpm >= 0, rpm < 60_000 else { continue }
             // 0 RPM is a stopped fan, not a failed read, and the two are distinguishable:
             // a failed read returns nil above and drops the fan from the array entirely.
@@ -266,7 +239,7 @@ public final class ThermalCollector: MetricSource {
     /// happens once per session, off the main thread, and is what lets this work on a
     /// Mac whose key names nobody has hardcoded.
     private func discoverSensors() {
-        guard let total = keyCount() else {
+        guard let total = smc?.keyCount() else {
             setupFailure = "SMC key directory unreadable"
             return
         }
@@ -275,7 +248,7 @@ public final class ThermalCollector: MetricSource {
         let legacy = Dictionary(uniqueKeysWithValues: Self.legacyKeys.map { ($0.key, $0.category) })
 
         for index in 0..<total {
-            guard let name = keyName(at: index), name.hasPrefix("T") else { continue }
+            guard let name = smc?.keyName(at: index), name.hasPrefix("T") else { continue }
             let category: SensorCategory
             if let exact = legacy[name] {
                 category = exact
@@ -300,8 +273,8 @@ public final class ThermalCollector: MetricSource {
             // current temperature would bias the mean warm and change from run to run.
             let chosen = Self.evenlySampled(keys.sorted(), cap: cap)
             for (offset, name) in chosen.enumerated() {
-                guard let key = Self.fourCharCode(name), let info = keyInfo(for: key) else { continue }
-                guard Self.decodableSizes.contains(info.size) else { continue }
+                guard let key = SMCClient.fourCharCode(name), let info = smc?.keyInfo(for: key) else { continue }
+                guard SMCClient.decodableSizes.contains(info.size) else { continue }
                 resolved.append(Sensor(key: key,
                                        id: name,
                                        name: Self.label(for: category, index: offset, of: chosen.count),
@@ -318,13 +291,13 @@ public final class ThermalCollector: MetricSource {
     /// so they are read once here rather than every cycle. A fanless Mac reports
     /// `FNum` = 0 and correctly produces no fans at all.
     private func discoverFans() {
-        guard let key = Self.fourCharCode("FNum"), let info = keyInfo(for: key),
-              let count = read(key: key, dataSize: info.size, dataType: info.type) else { return }
+        guard let key = SMCClient.fourCharCode("FNum"), let info = smc?.keyInfo(for: key),
+              let count = smc?.read(key: key, dataSize: info.size, dataType: info.type) else { return }
 
         for index in 0..<Int(count) {
             guard index < 16,
-                  let currentKey = Self.fourCharCode("F\(index)Ac"),
-                  let currentInfo = keyInfo(for: currentKey) else { continue }
+                  let currentKey = SMCClient.fourCharCode("F\(index)Ac"),
+                  let currentInfo = smc?.keyInfo(for: currentKey) else { continue }
             fans.append(Fan(id: index,
                             key: currentKey,
                             dataSize: currentInfo.size,
@@ -335,8 +308,8 @@ public final class ThermalCollector: MetricSource {
     }
 
     private func staticFanValue(_ name: String) -> Double? {
-        guard let key = Self.fourCharCode(name), let info = keyInfo(for: key),
-              let value = read(key: key, dataSize: info.size, dataType: info.type),
+        guard let key = SMCClient.fourCharCode(name), let info = smc?.keyInfo(for: key),
+              let value = smc?.read(key: key, dataSize: info.size, dataType: info.type),
               value > 0, value < 60_000 else { return nil }
         return value
     }
@@ -363,112 +336,5 @@ public final class ThermalCollector: MetricSource {
         guard cap > 1 else { return [items[items.count / 2]] }
         let stride = Double(items.count - 1) / Double(cap - 1)
         return (0..<cap).map { items[Int((Double($0) * stride).rounded())] }
-    }
-
-    // MARK: SMC transport
-
-    /// Byte offsets into the 80-byte `AppleSMC` request/reply struct. Expressed as raw
-    /// offsets rather than a Swift struct because Swift makes no guarantee that its
-    /// field layout matches the C one the kernel expects, and getting that wrong would
-    /// silently read the wrong bytes instead of failing.
-    private enum Layout {
-        static let size = 80
-        static let key = 0
-        static let dataSize = 28
-        static let dataType = 32
-        static let result = 40
-        static let command = 42
-        static let index = 44
-        static let payload = 48
-        static let payloadCapacity = 32
-    }
-
-    private enum Command {
-        static let read: UInt8 = 5
-        static let keyByIndex: UInt8 = 8
-        static let keyInfo: UInt8 = 9
-    }
-
-    private static let decodableSizes: Set<UInt32> = [1, 2, 4]
-
-    /// Issues one SMC transaction. Returns false when the kernel call fails or the SMC
-    /// itself reports a non-zero result — an unknown key lands here, which is exactly
-    /// how this degrades on hardware whose key set differs.
-    @discardableResult
-    private func transact(key: UInt32, command: UInt8,
-                          dataSize: UInt32 = 0, dataType: UInt32 = 0, index: UInt32 = 0) -> Bool {
-        guard let request, let reply, connection != 0 else { return false }
-
-        memset(request, 0, Layout.size)
-        request.storeBytes(of: key, toByteOffset: Layout.key, as: UInt32.self)
-        request.storeBytes(of: dataSize, toByteOffset: Layout.dataSize, as: UInt32.self)
-        request.storeBytes(of: dataType, toByteOffset: Layout.dataType, as: UInt32.self)
-        request.storeBytes(of: command, toByteOffset: Layout.command, as: UInt8.self)
-        request.storeBytes(of: index, toByteOffset: Layout.index, as: UInt32.self)
-
-        var replySize = Layout.size
-        let kr = IOConnectCallStructMethod(connection, 2, request, Layout.size, reply, &replySize)
-        guard kr == kIOReturnSuccess, replySize == Layout.size else { return false }
-        return reply.loadUnaligned(fromByteOffset: Layout.result, as: UInt8.self) == 0
-    }
-
-    private func keyCount() -> UInt32? {
-        guard let key = Self.fourCharCode("#KEY"), let info = keyInfo(for: key),
-              transact(key: key, command: Command.read, dataSize: info.size, dataType: info.type),
-              let reply, info.size == 4 else { return nil }
-        // The directory size is one of the few big-endian payloads the SMC returns.
-        return UInt32(bigEndian: reply.loadUnaligned(fromByteOffset: Layout.payload, as: UInt32.self))
-    }
-
-    private func keyName(at index: UInt32) -> String? {
-        guard transact(key: 0, command: Command.keyByIndex, index: index), let reply else { return nil }
-        return Self.string(from: reply.loadUnaligned(fromByteOffset: Layout.key, as: UInt32.self))
-    }
-
-    private func keyInfo(for key: UInt32) -> (size: UInt32, type: UInt32)? {
-        guard transact(key: key, command: Command.keyInfo), let reply else { return nil }
-        let size = reply.loadUnaligned(fromByteOffset: Layout.dataSize, as: UInt32.self)
-        let type = reply.loadUnaligned(fromByteOffset: Layout.dataType, as: UInt32.self)
-        guard size > 0, size <= UInt32(Layout.payloadCapacity) else { return nil }
-        return (size, type)
-    }
-
-    private func read(key: UInt32, dataSize: UInt32, dataType: UInt32) -> Double? {
-        guard transact(key: key, command: Command.read, dataSize: dataSize, dataType: dataType),
-              let reply else { return nil }
-        let payload = reply.advanced(by: Layout.payload)
-
-        switch Self.string(from: dataType) {
-        case "flt ":
-            guard dataSize == 4 else { return nil }
-            let value = Double(Float(bitPattern: UInt32(littleEndian:
-                payload.loadUnaligned(as: UInt32.self))))
-            return value.isFinite ? value : nil
-        case "ui8 ", "ui8":
-            guard dataSize == 1 else { return nil }
-            return Double(payload.loadUnaligned(as: UInt8.self))
-        case "ui16":
-            guard dataSize == 2 else { return nil }
-            return Double(UInt16(bigEndian: payload.loadUnaligned(as: UInt16.self)))
-        case "sp78":
-            // Intel-era signed 8.8 fixed point, kept so legacy CPU/GPU keys decode.
-            guard dataSize == 2 else { return nil }
-            return Double(Int16(bigEndian: payload.loadUnaligned(as: Int16.self))) / 256.0
-        default:
-            return nil
-        }
-    }
-
-    private static func fourCharCode(_ name: String) -> UInt32? {
-        let bytes = Array(name.utf8)
-        guard bytes.count == 4 else { return nil }
-        return bytes.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-    }
-
-    private static func string(from code: UInt32) -> String {
-        let bytes = [UInt8(truncatingIfNeeded: code >> 24), UInt8(truncatingIfNeeded: code >> 16),
-                     UInt8(truncatingIfNeeded: code >> 8), UInt8(truncatingIfNeeded: code)]
-        guard bytes.allSatisfy({ $0 >= 0x20 && $0 < 0x7f }) else { return "" }
-        return String(decoding: bytes, as: UTF8.self)
     }
 }

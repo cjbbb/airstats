@@ -23,7 +23,31 @@ public final class PowerCollector: MetricSource {
     public typealias Output = PowerSnapshot
 
     public let identifier: CollectorID = .power
-    public let preferredInterval: TimeInterval = 5.0
+    public var preferredInterval: TimeInterval { powerKey == nil ? 5 : 1 }
+
+    // PSTR is independent of the battery gauge. Resolve it once, even on desktops.
+    private var smc: SMCClient?
+    private var powerKey: (code: UInt32, type: UInt32)?
+    private var cachedBattery: PowerSnapshot?
+    private var batteryReadAt: ContinuousClock.Instant?
+    private var includedPanel = false
+    var readsLivePower = false {
+        didSet {
+            guard readsLivePower != oldValue else { return }
+            if didLookUpBattery { configurePowerSensor() }
+        }
+    }
+
+    private func configurePowerSensor() {
+        smc = nil
+        powerKey = nil
+        guard readsLivePower, let key = SMCClient.fourCharCode("PSTR") else { return }
+        let client = SMCClient()
+        guard let info = client.keyInfo(for: key), info.size == 4,
+              info.type == SMCClient.fourCharCode("flt ") else { return }
+        powerKey = (key, info.type)
+        smc = client
+    }
 
     /// The `AppleSmartBattery` node, held for the life of the collector so a sample is
     /// a handful of property reads rather than a registry match. `IO_OBJECT_NULL` on
@@ -49,6 +73,7 @@ public final class PowerCollector: MetricSource {
 
     public func start() {
         openBattery()
+        configurePowerSensor()
     }
 
     public func stop() {
@@ -60,6 +85,10 @@ public final class PowerCollector: MetricSource {
             IOObjectRelease(pack)
             pack = IO_OBJECT_NULL
         }
+        smc = nil
+        powerKey = nil
+        cachedBattery = nil
+        batteryReadAt = nil
         didLookUpBattery = false
         designCapacity = nil
         accessories = []
@@ -68,7 +97,31 @@ public final class PowerCollector: MetricSource {
 
     public func collect(context: SampleContext) -> MetricState<PowerSnapshot> {
         // Tolerates start() having been skipped; on the normal path this is a no-op.
-        if !didLookUpBattery { openBattery() }
+        if !didLookUpBattery { start() }
+        let now = ContinuousClock.now
+        let panel = context.activity >= .panel
+        // Keep the unmodified gauge snapshot for fallback if a single SMC read fails.
+        var snapshot: PowerSnapshot
+        if let cachedBattery, let batteryReadAt, !context.didWakeFromSleep,
+           !context.isFirstSample, (!panel || includedPanel),
+           now - batteryReadAt < .milliseconds(4500) {
+            snapshot = cachedBattery
+        } else {
+            let result = collectBattery(context: context)
+            guard let value = result.value else { return result }
+            cachedBattery = value
+            batteryReadAt = now
+            includedPanel = panel
+            snapshot = value
+        }
+        if let powerKey, let watts = smc?.read(key: powerKey.code, dataSize: 4, dataType: powerKey.type),
+           watts > 0 {
+            snapshot.systemWatts = watts
+        }
+        return .value(snapshot)
+    }
+
+    private func collectBattery(context: SampleContext) -> MetricState<PowerSnapshot> {
 
         // IOPSCopyPowerSourcesInfo is the only call here that can fail outright. It
         // returning NULL means powerd is not answering, which is transient.

@@ -415,6 +415,8 @@ public struct MenuBarRenderModel: Equatable, Sendable {
         case .systemPower:
             if let watts = snapshot.power.value?.systemWatts {
                 valueText = formatter.watts(watts)
+                let tenths = (watts * 10).rounded()
+                loadColor = tenths >= 200 ? .red : tenths >= 100 ? .yellow : .green
                 unavailable = false
                 accessibilityValue = tr("系统功率 \(valueText)", "System power \(valueText)")
             }

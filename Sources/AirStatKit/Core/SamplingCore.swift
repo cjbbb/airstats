@@ -162,11 +162,16 @@ public final class SamplingCore: @unchecked Sendable {
     public struct Configuration: Sendable, Equatable {
         public let baseInterval: TimeInterval
         public let enabledSources: Set<CollectorID>
+        public let expandedModules: Set<PanelModule>
+        public let readsLivePower: Bool
         public let publicIPLookupEnabled: Bool
 
         public init(baseInterval: TimeInterval,
                     enabledSources: Set<CollectorID>,
-                    publicIPLookupEnabled: Bool) {
+                    publicIPLookupEnabled: Bool, readsLivePower: Bool = false,
+                    expandedModules: Set<PanelModule> = []) {
+            self.expandedModules = expandedModules
+            self.readsLivePower = readsLivePower
             self.baseInterval = baseInterval
             self.enabledSources = enabledSources
             self.publicIPLookupEnabled = publicIPLookupEnabled
@@ -329,6 +334,20 @@ public final class SamplingCore: @unchecked Sendable {
         let intervalChanged = clamped != baseInterval
         let publicIPChanged = configuration.publicIPLookupEnabled != publicIPLookupEnabled
 
+        let gpu = configuration.expandedModules.contains(.gpu)
+        let thermal = configuration.expandedModules.contains(.thermal)
+        let thermalChanged = thermalSlot.source.readsDetails != thermal
+        let gpuChanged = processSlot.source.readsGPU != gpu
+        if thermalChanged {
+            thermalSlot.source.readsDetails = thermal
+            thermalSlot.invalidateBaseline()
+        }
+        if gpuChanged {
+            processSlot.source.readsGPU = gpu
+            if gpu { processSlot.invalidateBaseline() }
+        }
+        let powerChanged = powerSlot.source.readsLivePower != configuration.readsLivePower
+        powerSlot.source.readsLivePower = configuration.readsLivePower
         baseInterval = clamped
         enabledSources = configuration.enabledSources
         publicIPLookupEnabled = configuration.publicIPLookupEnabled
@@ -339,7 +358,7 @@ public final class SamplingCore: @unchecked Sendable {
             networkSlot.source.setPublicIPLookupEnabled(configuration.publicIPLookupEnabled)
         }
         if intervalChanged { rescheduleTimerLocked() }
-        if isRunning && (sourcesChanged || intervalChanged || publicIPChanged) { sampleLocked() }
+        if isRunning && (sourcesChanged || intervalChanged || publicIPChanged || powerChanged || thermalChanged || gpuChanged) { sampleLocked() }
     }
 
     private func sampleLocked(force: Bool = false) {
@@ -387,7 +406,7 @@ public final class SamplingCore: @unchecked Sendable {
             disk: diskSlot.state,
             power: powerSlot.state,
             thermal: thermalSlot.state,
-            processes: processSlot.state,
+            processes: processSlot.isLive ? processSlot.state : .pending,
             processesSampled: processSlot.sampled(at: now),
             system: systemSlot.state,
             liveSources: liveSources(),

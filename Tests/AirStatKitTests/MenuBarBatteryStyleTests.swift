@@ -52,13 +52,13 @@ struct BatteryStyleAvailabilityTests {
     }
 }
 
-@Suite("The shipped menu bar is CPU, GPU and memory pressure")
+@Suite("The shipped menu bar is CPU, GPU, memory pressure and power")
 struct MenuBarDefaultItemsTests {
 
-    @Test("three readouts, in order")
+    @Test("four readouts, in order")
     func defaultsAreInOrder() {
         #expect(MenuBarSettings.defaultItems.map(\.metric)
-                == [.cpuUsage, .gpuUsage, .memoryPressure])
+                == [.cpuUsage, .gpuUsage, .memoryPressure, .systemPower])
     }
 
     @Test("default readouts show captioned numbers")

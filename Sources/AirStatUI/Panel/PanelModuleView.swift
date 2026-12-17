@@ -17,6 +17,7 @@ struct PanelSummary {
     /// battery states something untrue before the reader gets to the words.
     var icon: String?
     var symbol: String?
+    var prefix: String?
     var emphasis: Emphasis = .measurement
 }
 
@@ -31,6 +32,8 @@ struct PanelModuleView: View {
     /// the numbers keep one right edge. See `PanelSummary.captionColumnWidth(for:)`.
     var captionColumnWidth: CGFloat
 
+    @State var selectedProcess: ProcessRow?
+    @State var processError: String?
     @State private var isHovering = false
     /// Which window the module's history chart shows, once the user has picked one.
     /// View state rather than a setting: it is a glance choice, and it resets with
@@ -74,7 +77,7 @@ struct PanelModuleView: View {
     /// Reserved width for the process list's value column, sized for the widest
     /// reading it can hold ("412.6%", "4.3 GB") so the column never reflows as
     /// processes come and go.
-    static let processValueWidth: CGFloat = 52
+    static let processValueWidth: CGFloat = 74
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -125,7 +128,7 @@ struct PanelModuleView: View {
             }
         }
         .accessibilityLabel(module.label)
-        .accessibilityValue(summary.value ?? "")
+        .accessibilityValue([summary.prefix, summary.value, summary.caption].compactMap { $0 }.joined(separator: " "))
         .accessibilityHint(isExpanded ? tr("收起", "Collapse") : tr("展开", "Expand"))
     }
 
@@ -144,6 +147,9 @@ struct PanelModuleView: View {
     private var headlineValue: some View {
         if let value = summary.value {
             HStack(alignment: .firstTextBaseline, spacing: Design.Space.xs) {
+                if let prefix = summary.prefix {
+                    Text(prefix).font(Design.Text.label).foregroundStyle(Design.Palette.secondaryText)
+                }
                 if let symbol = summary.symbol {
                     Image(systemName: symbol)
                         .font(Design.Text.caption.weight(.semibold))
@@ -164,10 +170,10 @@ struct PanelModuleView: View {
                 // When no row has one there is no column at all.
                 if captionColumnWidth > 0 {
                     Text(summary.caption ?? "")
-                        .font(Design.Text.caption)
-                        .foregroundStyle(Design.Palette.tertiaryText)
+                        .font(module == .battery ? Design.Text.value : Design.Text.caption)
+                        .foregroundStyle(module == .battery ? Design.Palette.secondaryText : Design.Palette.tertiaryText)
                         .lineLimit(1)
-                        .frame(width: captionColumnWidth, alignment: .leading)
+                        .frame(width: module == .battery ? nil : captionColumnWidth, alignment: .leading)
                         .accessibilityHidden(summary.caption == nil)
                 }
             }
@@ -234,19 +240,20 @@ extension PanelSummary {
                                     icon: "powerplug",
                                     emphasis: .state)
             }
-            return PanelSummary(value: formatter.percentValue(percentage),
-                                caption: power.isCharging ? tr("充电中", "charging") : nil)
+            let level = formatter.percentValue(percentage)
+            guard let watts = power.batteryWatts, watts.isFinite else {
+                return PanelSummary(value: level, caption: power.isCharging ? tr("充电中", "charging") : nil)
+            }
+            let direction = watts > 0 ? tr("充电", "Charging") : watts < 0 ? tr("放电", "Discharging") : ""
+            return PanelSummary(value: formatter.watts(watts), caption: "｜" + level,
+                                prefix: direction.isEmpty ? nil : direction)
         case .thermal:
             guard let thermal = engine.thermal.value else { return PanelSummary() }
             guard let celsius = thermal.cpuCelsius else {
                 return PanelSummary(value: thermal.pressure.label,
                                     emphasis: .state)
             }
-            return PanelSummary(value: formatter.temperature(celsius))
-        case .processes:
-            guard let processes = engine.processes.value else { return PanelSummary() }
-            return PanelSummary(value: formatter.count(processes.totalProcessCount),
-                                caption: tr("运行中", "running"))
+            return PanelSummary(value: formatter.temperature(celsius), prefix: tr("CPU 平均", "CPU avg."))
         case .system:
             guard let system = engine.system.value else { return PanelSummary() }
             return PanelSummary(value: formatter.uptime(system.uptime), caption: tr("运行时间", "uptime"))

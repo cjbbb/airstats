@@ -578,22 +578,6 @@ public struct ThermalSnapshot: Sendable, Equatable {
 
 // MARK: - Processes
 
-public enum ProcessSortKey: String, Sendable, Equatable, Hashable, Codable, CaseIterable {
-    case cpu, memory, energy, diskIO, networkIO, name, pid
-
-    public var label: String {
-        switch self {
-        case .cpu: return "CPU"
-        case .memory: return tr("内存", "Memory")
-        case .energy: return tr("能耗", "Energy")
-        case .diskIO: return tr("磁盘", "Disk")
-        case .networkIO: return tr("网络", "Network")
-        case .name: return tr("名称", "Name")
-        case .pid: return "PID"
-        }
-    }
-}
-
 public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
     public var id: Int32 { pid }
     public var pid: Int32
@@ -610,6 +594,8 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
     public var startTime: Date?
     public var diskReadBytesPerSecond: Double?
     public var diskWriteBytesPerSecond: Double?
+    /// GPU execution time as a percentage of the sample interval.
+    public var gpuPercent: Double?
     /// Average power over the last interval, from the kernel's per-process energy
     /// counter. Watts rather than Activity Monitor's unitless Energy Impact.
     public var powerWatts: Double?
@@ -619,7 +605,7 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
                 bundleIdentifier: String? = nil, cpuPercent: Double = 0, memoryBytes: UInt64 = 0,
                 threadCount: Int = 0, userName: String? = nil, startTime: Date? = nil,
                 diskReadBytesPerSecond: Double? = nil, diskWriteBytesPerSecond: Double? = nil,
-                powerWatts: Double? = nil, isAppleSignedSystem: Bool = false) {
+                powerWatts: Double? = nil, gpuPercent: Double? = nil, isAppleSignedSystem: Bool = false) {
         self.pid = pid
         self.parentPID = parentPID
         self.name = name
@@ -632,17 +618,21 @@ public struct ProcessRow: Sendable, Equatable, Hashable, Identifiable {
         self.startTime = startTime
         self.diskReadBytesPerSecond = diskReadBytesPerSecond
         self.diskWriteBytesPerSecond = diskWriteBytesPerSecond
+        self.gpuPercent = gpuPercent
         self.powerWatts = powerWatts
         self.isAppleSignedSystem = isAppleSignedSystem
     }
 }
 
 public struct ProcessSnapshot: Sendable, Equatable {
+    public var gpuAvailable = false
     public var processes: [ProcessRow]
     public var totalProcessCount: Int
     public var totalThreadCount: Int
 
-    public init(processes: [ProcessRow] = [], totalProcessCount: Int = 0, totalThreadCount: Int = 0) {
+    public init(processes: [ProcessRow] = [], totalProcessCount: Int = 0, totalThreadCount: Int = 0,
+                gpuAvailable: Bool = false) {
+        self.gpuAvailable = gpuAvailable
         self.processes = processes
         self.totalProcessCount = totalProcessCount
         self.totalThreadCount = totalThreadCount

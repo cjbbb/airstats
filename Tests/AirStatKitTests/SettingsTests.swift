@@ -29,26 +29,15 @@ struct SettingsDecodingTests {
         }
     }
 
-    /// Opening a module closes the one that was open, and closing the open module
-    /// leaves the list fully collapsed.
-    @Test("the panel keeps one module open at a time")
-    func panelIsAnAccordion() {
-        var panel = PanelSettings()
+    @Test("Panel disclosures persist independently and ignore retired rows")
+    func panelDisclosures() throws {
+        var panel = try decode(#"{"panel":{"collapsedModules":["cpu","gpu","processes"]}}"#).panel
+        #expect(panel.collapsedModules == [.cpu, .gpu])
         panel.collapsedModules = panel.collapsedModules(toggling: .cpu)
-        #expect(panel.collapsedModules == Set(PanelModule.allCases).subtracting([.cpu]))
         panel.collapsedModules = panel.collapsedModules(toggling: .memory)
-        #expect(panel.collapsedModules == Set(PanelModule.allCases).subtracting([.memory]))
-        panel.collapsedModules = panel.collapsedModules(toggling: .memory)
-        #expect(panel.collapsedModules == Set(PanelModule.allCases))
-    }
-
-    /// A file saved before the accordion can hold several open modules. The first in
-    /// panel order stays open rather than all of them closing, so an upgrade does not
-    /// hand back a panel that has forgotten what the user was looking at.
-    @Test("a stored panel with several open modules keeps the first")
-    func panelCollapsesAllButTheFirstOpenModule() throws {
-        let settings = try decode(#"{"panel":{"collapsedModules":["cpu","gpu"]}}"#)
-        #expect(settings.panel.collapsedModules == Set(PanelModule.allCases).subtracting([.memory]))
+        let saved = try JSONEncoder().encode(panel)
+        let restored = try JSONDecoder().decode(PanelSettings.self, from: saved)
+        #expect(restored.collapsedModules == [.memory, .gpu])
     }
 
     @Test("a fresh install opens at login, an existing one keeps its answer")
@@ -162,7 +151,12 @@ struct RequiredSourceTests {
         var settings = Settings()
         settings.menuBar.items = [MenuBarItemConfig(metric: .cpuUsage)]
         let sources = settings.requiredSources(panelVisible: true)
-        #expect(sources.contains(.processes))
+        #expect(!sources.contains(.processes))
+        for module in [PanelModule.cpu, .gpu, .memory] {
+            settings.panel.collapsedModules = PanelSettings.defaultCollapsed.subtracting([module])
+            #expect(settings.requiredSources(panelVisible: true).contains(.processes))
+            #expect(!settings.requiredSources(panelVisible: false).contains(.processes))
+        }
         #expect(sources.contains(.power))
     }
 

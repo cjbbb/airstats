@@ -226,14 +226,12 @@ struct PanelInsightRow: View {
 }
 
 extension PanelInsight.Kind {
-    /// Where the explanation lives. A busy CPU opens Top Processes rather than CPU,
-    /// because the question it raises is which app, not which core.
     var module: PanelModule {
         switch self {
         case .thermal: return .thermal
         case .memory: return .memory
         case .battery: return .battery
-        case .cpu: return .processes
+        case .cpu: return .cpu
         case .disk: return .disk
         }
     }

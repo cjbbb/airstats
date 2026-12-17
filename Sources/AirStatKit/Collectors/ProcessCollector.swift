@@ -11,13 +11,8 @@ public final class ProcessCollector: MetricSource {
     public let identifier: CollectorID = .processes
     public let preferredInterval: TimeInterval = 2.0
 
-    /// How many rows reach the UI. The panel shows a dozen at a time and sorts within
-    /// what it is given, so shipping every process would be work nobody looks at.
-    private static let rowLimit = 50
-    /// Ranked by CPU, the top 50 miss anything idle, and the biggest memory users
-    /// usually are idle: an editor left open holds gigabytes at 0%. These extra rows
-    /// are the largest resident sets outside the CPU cut, so a memory-ranked list has
-    /// the right processes to rank.
+    // Keep a small margin for processes that exit between the two passes.
+    private static let rowLimit = 12
     private static let memoryRowLimit = 10
     /// The first pass ranks on resident size, but the row shows phys_footprint, and a
     /// process whose footprint is mostly compressed pages can rank low on one and top
@@ -58,6 +53,11 @@ public final class ProcessCollector: MetricSource {
     private var threadZoneReadable = true
     private var pathBuffer = [CChar]()
 
+    var readsGPU = false {
+        didSet { if !readsGPU { gpuUsage = GPUProcessUsage() } }
+    }
+    private var gpuUsage = GPUProcessUsage()
+
     public init() {}
 
     public func start() {
@@ -78,6 +78,7 @@ public final class ProcessCollector: MetricSource {
             mach_port_deallocate(mach_task_self_, host)
             host = 0
         }
+        gpuUsage = GPUProcessUsage()
         baselines = [:]
         userNames = [:]
         pidBuffer = []
@@ -111,6 +112,8 @@ public final class ProcessCollector: MetricSource {
         let rebaselining = context.isFirstSample || context.didWakeFromSleep || context.elapsed <= 0.001
         if context.didWakeFromSleep { baselines.removeAll(keepingCapacity: true) }
 
+        let clients = readsGPU && context.activity == .panel ? GPUProcessUsage.read() : [:]
+        let gpu = gpuUsage.update(clients, elapsed: rebaselining ? 0 : context.elapsed)
         generation &+= 1
         candidates.removeAll(keepingCapacity: true)
 
@@ -187,14 +190,21 @@ public final class ProcessCollector: MetricSource {
             rows.append(contentsOf: tail)
         }
 
-        // `totalThreads` only covers processes this uid may inspect, which is ~60% of
-        // them. The kernel's `threads` zone counts every live thread on the machine and
-        // is what CPUSnapshot.threadCount reports — the two are shown side by side in
-        // the UI, so they must not disagree by 40%. See CPUCollector for the caveats
-        // on mach_zone_info; the summed figure is the fallback.
-        return .value(ProcessSnapshot(processes: rows,
-                                      totalProcessCount: pidCount,
-                                      totalThreadCount: liveThreadCount() ?? totalThreads))
+        // GPU-heavy clients can be outside both the CPU and memory cuts.
+        if !gpu.isEmpty {
+            let selected = Set(rows.map(\.pid))
+            let extra = candidates.filter { gpu[$0.pid] != nil && !selected.contains($0.pid) }
+                .sorted { gpu[$0.pid, default: 0] > gpu[$1.pid, default: 0] }
+            for candidate in extra.prefix(PanelSettings.processRowCount) {
+                if let row = buildRow(candidate, elapsed: context.elapsed) { rows.append(row) }
+            }
+            for index in rows.indices { rows[index].gpuPercent = gpu[rows[index].pid] }
+            rows.sort { $0.cpuPercent > $1.cpuPercent }
+        }
+
+        return .value(ProcessSnapshot(processes: rows, totalProcessCount: pidCount,
+                                      totalThreadCount: liveThreadCount() ?? totalThreads,
+                                      gpuAvailable: !clients.isEmpty))
     }
 
     private func liveThreadCount() -> Int? {

@@ -186,7 +186,7 @@ public final class MenuBarContentView: NSView {
         return true
     }
 
-    /// The default three captioned percentages keep their slots between ticks.
+    /// Default captioned percentages and watts keep their slots between ticks.
     /// Reuse those slots and invalidate just the changed columns. A style, font,
     /// language or availability change still goes through the normal layout path.
     private func refreshFixedColumns(_ next: MenuBarRenderModel) -> Bool {
@@ -203,7 +203,9 @@ public final class MenuBarContentView: NSView {
                   item.primary.glyph == nil, old.primary.glyph == nil,
                   item.secondary == nil, old.secondary == nil,
                   item.primary.widestText == old.primary.widestText,
-                  item.primary.widestText == "100%" || item.primary.widestText == "100",
+                  item.primary.widestText == "100%" || item.primary.widestText == "100" ||
+                    (item.primary.widestText == "99.9 W" && item.primary.valueText.count <= 6 &&
+                     old.primary.valueText.count <= 6),
                   placement.geometry.stack > 0 else { return false }
         }
         model = next

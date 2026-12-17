@@ -119,6 +119,42 @@ struct WindowTortureTests {
         controller.hide()
     }
 
+    @Test("network disclosure ignores a placeholder fit and recovers on reopen")
+    func networkDisclosureSurvivesPlaceholder() async throws {
+        let s = store()
+        let engine = MetricsEngine(settingsStore: s)
+        engine.loadFixture(snapshot: SnapshotFixtures.nominal, history: MetricHistory())
+        let controller = PanelController(engine: engine, settings: s)
+        let existing = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
+        controller.show(anchoredTo: nil, on: NSScreen.main)
+        defer { controller.hide() }
+        let window = try #require(NSApp.windows.first {
+            $0 is PanelWindow && $0.isVisible && !existing.contains(ObjectIdentifier($0))
+        })
+        let before = window.frame
+        let content = try #require(window.contentView)
+
+        // Model the one-point hidden SwiftUI tree during a sizing pass.
+        final class Placeholder: NSView {
+            override var fittingSize: NSSize { NSSize(width: PanelSettings.width, height: 1) }
+        }
+        window.contentView = Placeholder(frame: content.frame)
+        controller.reanchor(to: nil, on: NSScreen.main)
+        #expect(window.frame == before)
+        window.contentView = content
+        controller.toggleModule(.network)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(window.frame.height > before.height, "before \(before), after \(window.frame)")
+        #expect(abs(window.frame.maxY - before.maxY) < 1)
+        controller.hide()
+        try await Task.sleep(for: .milliseconds(200))
+        controller.show(anchoredTo: nil, on: NSScreen.main)
+        #expect(window.frame.height >= before.height)
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(window.frame.height > before.height, "before \(before), after \(window.frame)")
+        #expect(!s.settings.panel.collapsedModules.contains(.network))
+    }
+
     /// Anchors off the bottom, off the side, and on no screen at all. The placement
     /// clamps rather than producing a window nobody can reach.
     ///

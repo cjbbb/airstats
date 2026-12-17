@@ -314,7 +314,10 @@ public final class MetricsEngine {
         let s = settingsStore.settings
         core?.apply(.init(baseInterval: s.general.updateInterval,
                           enabledSources: currentRequiredSources,
-                          publicIPLookupEnabled: s.general.fetchesPublicIP))
+                          publicIPLookupEnabled: s.general.fetchesPublicIP,
+                          readsLivePower: s.menuBar.isVisible && s.menuBar.enabledItems.contains {
+                              $0.metric == .systemPower
+                          }, expandedModules: Set(PanelModule.allCases).subtracting(s.panel.collapsedModules)))
         // Turning the pause off has to resume sampling now, not at whatever UI
         // transition happens to call `updateActivity` next.
         updateActivity()

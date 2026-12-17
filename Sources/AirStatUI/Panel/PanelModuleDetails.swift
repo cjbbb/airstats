@@ -4,7 +4,7 @@ import AirStatKit
 /// The second-look content of every module.
 ///
 /// Split from `PanelModuleView` so the module shell — header, disclosure, hover,
-/// accessibility — stays readable next to nine bodies of metric-specific layout.
+/// accessibility — stays readable next to eight bodies of metric-specific layout.
 extension PanelModuleView {
 
     @ViewBuilder
@@ -17,7 +17,6 @@ extension PanelModuleView {
         case .disk:      diskDetail
         case .battery:   batteryDetail
         case .thermal:   thermalDetail
-        case .processes: processesDetail
         case .system:    systemDetail
         }
     }
@@ -65,53 +64,13 @@ extension PanelModuleView {
         }
     }
 
-    // MARK: CPU
-
     private var cpuDetail: some View {
-        section(engine.cpu) { cpu in
-            VStack(alignment: .leading, spacing: Design.Space.xs) {
-                coreClusters(cpu)
-                PanelDetailGrid(entries: [
-                    PanelDetailEntry(tr("负载", "Load"), loadAverage(cpu.loadAverage)),
-                    PanelDetailEntry(tr("线程", "Threads"), formatter.count(cpu.threadCount)),
-                ])
+        section(engine.cpu) { _ in
+            VStack(alignment: .leading, spacing: 0) {
+                processList
                 history()
             }
         }
-    }
-
-    @ViewBuilder
-    private func coreClusters(_ cpu: CPUSnapshot) -> some View {
-        let efficiency = cores(cpu, of: .efficiency)
-        let performance = cores(cpu, of: .performance)
-        if efficiency.isEmpty || performance.isEmpty {
-            if !cpu.perCore.isEmpty {
-                PanelCoreRow(label: tr("\(cpu.perCore.count) 个核心", "\(cpu.perCore.count) cores"), loads: cpu.perCore,
-                             busy: cpu.total.busy, tint: tint,
-                             slotWidth: PanelCoreRow.slotWidth(sharedAcross: cpu.perCore.count))
-            }
-        } else {
-            let slot = PanelCoreRow.slotWidth(sharedAcross: max(efficiency.count, performance.count))
-            VStack(alignment: .leading, spacing: Design.Space.xs) {
-                PanelCoreRow(label: tr("\(efficiency.count) 个能效核", "\(efficiency.count) E-cores"), loads: efficiency,
-                             busy: cpu.efficiencyBusy, tint: tint, slotWidth: slot)
-                PanelCoreRow(label: tr("\(performance.count) 个性能核", "\(performance.count) P-cores"), loads: performance,
-                             busy: cpu.performanceBusy, tint: tint, slotWidth: slot)
-            }
-        }
-    }
-
-    private func cores(_ cpu: CPUSnapshot, of kind: CoreKind) -> [CPULoad] {
-        guard cpu.coreKinds.count == cpu.perCore.count else { return [] }
-        return zip(cpu.perCore, cpu.coreKinds).compactMap { $0.1 == kind ? $0.0 : nil }
-    }
-
-    /// One decimal, not two: three two-decimal figures do not fit a half-width
-    /// column, and the second decimal of a load average carries nothing.
-    private func loadAverage(_ load: LoadAverage) -> String {
-        [load.one, load.five, load.fifteen]
-            .map { formatter.fixed($0, decimals: 1) }
-            .joined(separator: " · ")
     }
 
     // MARK: Memory
@@ -132,31 +91,9 @@ extension PanelModuleView {
                     PanelDetailEntry(tr("交换空间", "Swap"), formatter.memory(memory.swapUsedBytes)),
                     PanelDetailEntry(tr("总计", "Total"), formatter.memory(memory.totalBytes)),
                 ])
-                memoryProcesses
+                processList.padding(.top, Design.Space.xs)
                 history()
             }
-        }
-    }
-
-    /// The biggest memory users, ranked here rather than in the Top Processes module
-    /// because that list answers "what is busy" and this one answers "where did the
-    /// memory go", and a user with 2 GB free is asking the second question.
-    @ViewBuilder
-    private var memoryProcesses: some View {
-        if let processes = engine.processes.value {
-            let ranked = processes.processes
-                .sorted { $0.memoryBytes > $1.memoryBytes }
-                .prefix(PanelSettings.processRowCount)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(tr("进程排行", "Top processes"))
-                    .font(Design.Text.label)
-                    .foregroundStyle(Design.Palette.secondaryText)
-                    .padding(.bottom, Design.Space.xxs)
-                ForEach(Array(ranked)) { process in
-                    processRow(process, value: formatter.memory(process.memoryBytes))
-                }
-            }
-            .padding(.top, Design.Space.s)
         }
     }
 
@@ -185,39 +122,13 @@ extension PanelModuleView {
         }
     }
 
-    // MARK: GPU
-
     private var gpuDetail: some View {
-        section(engine.gpu) { gpu in
-            if let device = gpu.primary {
-                VStack(alignment: .leading, spacing: Design.Space.xs) {
-                    if let used = device.vramUsedBytes, let total = device.vramTotalBytes, total > 0 {
-                        PanelBarRow(label: device.memoryLabel,
-                                    value: tr("\(formatter.memory(used)) / \(formatter.memory(total))", "\(formatter.memory(used)) of \(formatter.memory(total))"),
-                                    fraction: Double(used) / Double(total),
-                                    tint: tint)
-                    }
-                    let entries = gpuEntries(device)
-                    if !entries.isEmpty { PanelDetailGrid(entries: entries) }
-                    history(available: device.utilization != nil)
-                }
-            } else {
-                UnavailableNote(.failed("No graphics device reported"))
+        section(engine.gpu) { _ in
+            VStack(alignment: .leading, spacing: 0) {
+                processList
+                history()
             }
         }
-    }
-
-    /// The device is named in the header, so the detail carries only what the header
-    /// cannot: the split between renderer and tiler, where the driver reports it.
-    private func gpuEntries(_ device: GPUDevice) -> [PanelDetailEntry] {
-        var entries: [PanelDetailEntry] = []
-        if let renderer = device.rendererUtilization {
-            entries.append(PanelDetailEntry(tr("渲染器", "Renderer"), formatter.percent(renderer)))
-        }
-        if let tiler = device.tilerUtilization {
-            entries.append(PanelDetailEntry(tr("分块器", "Tiler"), formatter.percent(tiler)))
-        }
-        return entries
     }
 
     // MARK: Network
@@ -465,6 +376,22 @@ extension PanelModuleView {
         if let gpu = thermal.gpuCelsius {
             entries.append(PanelDetailEntry("GPU", formatter.temperature(gpu)))
         }
+        let groups: [(SensorCategory, String)] = [
+            (.memory, tr("内存", "Memory")), (.storage, tr("存储", "Storage")),
+            (.battery, tr("电池", "Battery")), (.ambient, tr("机身", "Enclosure")),
+            (.power, tr("电源", "Power"))
+        ]
+        for (category, label) in groups {
+            let values = thermal.sensors.filter { $0.category == category }.map(\.celsius)
+            if !values.isEmpty {
+                entries.append(PanelDetailEntry(label, formatter.temperature(values.reduce(0, +) / Double(values.count))))
+            } else if category == .battery, let battery = engine.power.value?.temperatureCelsius {
+                entries.append(PanelDetailEntry(label, formatter.temperature(battery)))
+            }
+        }
+        if let peak = thermal.sensors.filter({ $0.category == .cpu }).map(\.celsius).max() {
+            entries.append(PanelDetailEntry(tr("CPU 最高", "CPU peak"), formatter.temperature(peak)))
+        }
         // Fans are read out rather than gauged: a stopped fan is a normal state on a
         // Mac that is not working hard, and an empty dial next to a healthy machine
         // reads as a broken sensor. "0 RPM" cannot be misread.
@@ -476,61 +403,65 @@ extension PanelModuleView {
 
     // MARK: Processes
 
-    private var processesDetail: some View {
-        section(engine.processes) { processes in
+    private var processList: some View {
+        MetricContent(engine.processes) { snapshot in
+            let rows = snapshot.topRows(for: module)
             VStack(alignment: .leading, spacing: 0) {
-                QuietSegmentedControl(
-                    selection: Binding(get: { sortKey },
-                                       set: { key in settings.update { $0.panel.processSort = key } }),
-                    options: PanelSettings.processSortOptions.map { ($0, $0.label) },
-                    accessibilityLabel: tr("排序方式", "Sort by"))
-                    .padding(.bottom, Design.Space.xs)
-                let ranked = topProcesses(processes)
-                if ranked.isEmpty {
-                    Text(sortKey == .diskIO ? tr("暂无磁盘活动", "No disk activity") : tr("暂无功耗数据", "No power readings yet"))
-                        .font(Design.Text.body)
-                        .foregroundStyle(Design.Palette.secondaryText)
+                if let selected = selectedProcess {
+                    Text("\(selected.name) · PID \(selected.pid)").font(Design.Text.body).lineLimit(1)
+                    HStack {
+                        Button(tr("取消", "Cancel")) { selectedProcess = nil }
+                        Spacer()
+                        Button(tr("结束", "End")) { end(selected, force: false) }
+                        Button(tr("强制结束", "Force Quit"), role: .destructive) { end(selected, force: true) }
+                    }
+                    .controlSize(.small).padding(.top, Design.Space.xs)
                 } else {
-                    ForEach(ranked) { process in
+                    if let processError {
+                        Text(processError).font(Design.Text.caption).foregroundStyle(.red)
+                    }
+                    if rows.isEmpty {
+                        Text(module == .gpu && !snapshot.gpuAvailable
+                             ? tr("无法读取 GPU 进程用量", "GPU process usage unavailable")
+                             : tr("暂无活跃进程", "No active processes"))
+                            .font(Design.Text.label).foregroundStyle(Design.Palette.secondaryText)
+                    }
+                    ForEach(rows) { process in
                         processRow(process, value: processValue(process))
                     }
                 }
             }
+            .onDisappear { selectedProcess = nil; processError = nil }
         }
     }
 
-    private var sortKey: ProcessSortKey { settings.settings.panel.processSort }
-
-    private func topProcesses(_ processes: ProcessSnapshot) -> [ProcessRow] {
-        let count = PanelSettings.processRowCount
-        let sorted = processes.processes.sorted { a, b in
-            switch sortKey {
-            case .cpu: return a.cpuPercent > b.cpuPercent
-            case .memory: return a.memoryBytes > b.memoryBytes
-            case .energy: return (a.powerWatts ?? 0) > (b.powerWatts ?? 0)
-            case .diskIO: return diskTotal(a) > diskTotal(b)
-            case .networkIO, .name: return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-            case .pid: return a.pid < b.pid
-            }
-        }
-        // Disk and power are mostly zero on a quiet Mac, and five rows of "0 B/s" rank
-        // nothing. Only the processes actually doing it are listed.
-        let doing = sorted.filter { process in
-            switch sortKey {
-            case .diskIO: return diskTotal(process) > 0
-            case .energy: return (process.powerWatts ?? 0) >= 0.0005
-            default: return true
-            }
-        }
-        return Array(doing.prefix(count))
+    private func end(_ process: ProcessRow, force: Bool) {
+        processError = process.terminate(force: force) ? nil :
+            tr("无法结束该进程，可能已退出或权限不足", "Process exited or permission denied")
+        selectedProcess = nil
     }
 
-    private func diskTotal(_ process: ProcessRow) -> Double {
-        (process.diskReadBytesPerSecond ?? 0) + (process.diskWriteBytesPerSecond ?? 0)
+    private func processValue(_ process: ProcessRow) -> String {
+        switch module {
+        case .memory: return formatter.memory(process.memoryBytes)
+        case .gpu: return formatter.unclampedPercent(process.gpuPercent ?? 0)
+        default: return formatter.unclampedPercent(process.cpuPercent)
+        }
     }
 
     private func processRow(_ process: ProcessRow, value: String) -> some View {
         HStack(spacing: Design.Space.s) {
+            Button {
+                processError = nil
+                selectedProcess = process
+            } label: {
+                Image(systemName: "xmark").font(Design.Text.micro.weight(.semibold))
+                    .frame(width: 20, height: 20).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Design.Palette.secondaryText)
+            .help(tr("结束", "End") + " \(process.name) (\(process.pid))")
+            .disabled(!process.canTerminate)
             processIcon(process)
             Text(process.name)
                 .font(Design.Text.body)
@@ -544,9 +475,7 @@ extension PanelModuleView {
                 .lineLimit(1)
                 .frame(width: PanelModuleView.processValueWidth, alignment: .trailing)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(process.name)
-        .accessibilityValue(value)
+        .accessibilityElement(children: .contain)
     }
 
     /// A real icon for anything with a bundle, a symbol for everything else.
@@ -568,16 +497,6 @@ extension PanelModuleView {
                 .font(Design.Text.caption)
                 .foregroundStyle(Design.Palette.secondaryText)
                 .frame(width: Design.Space.l, height: Design.Space.l)
-        }
-    }
-
-    private func processValue(_ process: ProcessRow) -> String {
-        switch sortKey {
-        case .cpu, .name, .pid: return formatter.unclampedPercent(process.cpuPercent)
-        case .memory: return formatter.memory(process.memoryBytes)
-        case .energy: return formatter.processPower(process.powerWatts)
-        case .diskIO: return formatter.diskRate(diskTotal(process))
-        case .networkIO: return MetricFormatter.unavailable
         }
     }
 
