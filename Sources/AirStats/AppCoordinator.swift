@@ -108,7 +108,7 @@ final class AppCoordinator {
         // and got nothing.
         if let anchor, let panelAnchor, anchor != panelAnchor {
             self.panelAnchor = anchor
-            panel.reanchor(to: anchor, on: statusItem.anchorScreen)
+            panel.show(anchoredTo: anchor, on: statusItem.anchorScreen)
             return
         }
         panel.hide()

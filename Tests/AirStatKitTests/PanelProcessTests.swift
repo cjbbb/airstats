@@ -61,7 +61,7 @@ struct PanelProcessTests {
 @MainActor
 @Suite("Panel summaries and disclosure persistence")
 struct PanelPreferenceTests {
-    @Test func restoreAfterRelaunch() throws {
+    @Test func collapseAfterRelaunch() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -71,7 +71,7 @@ struct PanelPreferenceTests {
         }
         store.flush()
         let restored = SettingsStore(directory: dir).settings.panel
-        #expect(Set(restored.visibleModules).subtracting(restored.collapsedModules) == [.cpu, .gpu, .thermal])
+        #expect(restored.collapsedModules == PanelSettings.defaultCollapsed)
     }
 
     @Test func signedBatteryPowerAndTemperature() throws {

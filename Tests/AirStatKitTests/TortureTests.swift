@@ -149,10 +149,9 @@ struct WindowTortureTests {
         controller.hide()
         try await Task.sleep(for: .milliseconds(200))
         controller.show(anchoredTo: nil, on: NSScreen.main)
-        #expect(window.frame.height >= before.height)
+        #expect(s.settings.panel.collapsedModules == PanelSettings.defaultCollapsed)
         try await Task.sleep(for: .milliseconds(250))
-        #expect(window.frame.height > before.height, "before \(before), after \(window.frame)")
-        #expect(!s.settings.panel.collapsedModules.contains(.network))
+        #expect(window.frame == before)
     }
 
     /// Anchors off the bottom, off the side, and on no screen at all. The placement
@@ -189,6 +188,55 @@ struct WindowTortureTests {
                 "\(controller.activeEventMonitorCount) monitors survived")
     }
 
+    @Test("quick reopen and switching menu items both start collapsed")
+    func freshPanelPresentation() async throws {
+        let s = store()
+        let controller = PanelController(engine: MetricsEngine(settingsStore: s), settings: s)
+        controller.show(anchoredTo: nil, on: NSScreen.main)
+        defer { controller.hide() }
+        controller.toggleModule(.cpu)
+        controller.hide()
+        controller.show(anchoredTo: nil, on: NSScreen.main)
+        #expect(s.settings.panel.collapsedModules == PanelSettings.defaultCollapsed)
+        controller.toggleModule(.memory)
+        #expect(!s.settings.panel.collapsedModules.contains(.memory))
+        try await Task.sleep(for: .milliseconds(500))
+        controller.show(anchoredTo: nil, on: NSScreen.main)
+        #expect(s.settings.panel.collapsedModules == PanelSettings.defaultCollapsed)
+        #expect(controller.isVisible)
+    }
+
+    @Test("sensor rows arriving during disclosure keep the content inside the panel")
+    func sensorRowsDuringDisclosure() async throws {
+        let s = store()
+        let engine = MetricsEngine(settingsStore: s)
+        var snapshot = SnapshotFixtures.nominal
+        var thermal = try #require(snapshot.thermal.value)
+        thermal.sensors = []
+        snapshot.thermal = .value(thermal)
+        engine.loadFixture(snapshot: snapshot, history: MetricHistory())
+
+        let controller = PanelController(engine: engine, settings: s)
+        let existing = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
+        controller.show(anchoredTo: nil, on: NSScreen.main)
+        defer { controller.hide() }
+        let window = try #require(NSApp.windows.first {
+            $0 is PanelWindow && $0.isVisible && !existing.contains(ObjectIdentifier($0))
+        })
+        controller.toggleModule(.battery)
+        try await Task.sleep(for: .milliseconds(500))
+        let before = window.frame
+        controller.toggleModule(.thermal)
+        // Detailed sensors are sampled on demand, after the initial height measurement.
+        try await Task.sleep(for: .milliseconds(75))
+        engine.loadFixture(snapshot: SnapshotFixtures.nominal, history: MetricHistory())
+        try await Task.sleep(for: .milliseconds(500))
+
+        let content = try #require(window.contentView)
+        #expect(window.frame.height > before.height)
+        #expect(abs(window.frame.maxY - before.maxY) < 1)
+        #expect(content.frame == NSRect(origin: .zero, size: window.frame.size))
+    }
 }
 
 @Suite("Torture: formatting")

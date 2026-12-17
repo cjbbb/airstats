@@ -73,6 +73,18 @@ public final class PanelController: NSObject, NSWindowDelegate {
 
     public func show(anchoredTo anchor: NSRect?, on screen: NSScreen?) {
         cancelWindowRelease()
+        // Discard an unfinished resize so it cannot grow a newly collapsed panel.
+        if isDisclosureTransitionActive {
+            if isVisible { hide() }
+            releaseHiddenWindow()
+        }
+        if settings.settings.panel.collapsedModules != PanelSettings.defaultCollapsed {
+            settings.update { $0.panel.collapsedModules = PanelSettings.defaultCollapsed }
+        }
+        if isVisible {
+            reanchor(to: anchor, on: screen)
+            return
+        }
         let window = existingOrNewWindow()
         window.title = tr("AirStats 面板", "AirStats Panel")
         layout?.isPresented = true
@@ -289,7 +301,7 @@ public final class PanelController: NSObject, NSWindowDelegate {
         }
         window.layoutIfNeeded()
 
-        // Persist behind the presentation override so this write cannot restructure the
+        // Update sampling behind the presentation override so this cannot restructure the
         // visible tree before the coordinated transition begins.
         settings.update { $0.panel.collapsedModules = target }
 
@@ -355,9 +367,9 @@ public final class PanelController: NSObject, NSWindowDelegate {
         }
         isDisclosureTransitionActive = false
         guard isVisible, self.window === window else { return }
-        // Resolve any sub-point discrepancy between the measured destination and the
-        // final intrinsic size without producing a second visible move.
-        position(window, anchoredTo: lastAnchor, on: lastScreen)
+        // AppKit may still be completing its animated frame change. Resizing again
+        // inside that callback can apply new sensor rows twice to the content view.
+        scheduleContentResize()
     }
 
     /// Anchor under the status item, nudged so the panel never hangs off the screen,

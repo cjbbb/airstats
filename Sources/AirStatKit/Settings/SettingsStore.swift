@@ -18,7 +18,10 @@ public final class SettingsStore {
             }
             SettingsStore.currentTheme = settings.theme
             revision &+= 1
-            scheduleSave()
+            // Disclosure still updates sampling, but has no on-disk representation.
+            var previous = oldValue
+            previous.panel.collapsedModules = settings.panel.collapsedModules
+            if previous != settings { scheduleSave() }
         }
     }
 

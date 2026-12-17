@@ -29,15 +29,16 @@ struct SettingsDecodingTests {
         }
     }
 
-    @Test("Panel disclosures persist independently and ignore retired rows")
+    @Test("legacy disclosures are ignored while chart preferences survive")
     func panelDisclosures() throws {
-        var panel = try decode(#"{"panel":{"collapsedModules":["cpu","gpu","processes"]}}"#).panel
-        #expect(panel.collapsedModules == [.cpu, .gpu])
-        panel.collapsedModules = panel.collapsedModules(toggling: .cpu)
-        panel.collapsedModules = panel.collapsedModules(toggling: .memory)
+        var panel = try decode(#"{"panel":{"collapsedModules":["cpu"],"showsHistoryChart":true}}"#).panel
+        #expect(panel.collapsedModules == PanelSettings.defaultCollapsed)
+        panel.collapsedModules.remove(.cpu)
         let saved = try JSONEncoder().encode(panel)
+        #expect(!String(decoding: saved, as: UTF8.self).contains("collapsedModules"))
         let restored = try JSONDecoder().decode(PanelSettings.self, from: saved)
-        #expect(restored.collapsedModules == [.memory, .gpu])
+        #expect(restored.collapsedModules == PanelSettings.defaultCollapsed)
+        #expect(restored.showsHistoryChart)
     }
 
     @Test("a fresh install opens at login, an existing one keeps its answer")

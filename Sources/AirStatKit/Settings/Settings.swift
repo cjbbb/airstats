@@ -348,6 +348,8 @@ public enum PanelModule: String, Sendable, Codable, CaseIterable, Equatable, Has
 
 /// What the panel remembers between openings.
 public struct PanelSettings: Sendable, Codable, Equatable {
+    // Disclosure drives sampling only for the current presentation.
+    private enum CodingKeys: String, CodingKey { case showsHistoryChart }
     public var collapsedModules: Set<PanelModule>
     public var showsHistoryChart: Bool
     public static let width: Double = 380
@@ -367,9 +369,7 @@ public struct PanelSettings: Sendable, Codable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        // Decode names individually so the retired processes row cannot reset other choices.
-        let names = c.value(.collapsedModules, or: PanelModule.allCases.map(\.rawValue))
-        collapsedModules = Set(names.compactMap(PanelModule.init(rawValue:)))
+        collapsedModules = Self.defaultCollapsed
         showsHistoryChart = c.value(.showsHistoryChart, or: false)
     }
 }
